@@ -1,0 +1,168 @@
+"""Everything that touches PostgreSQL. Other files never write SQL themselves."""
+import hashlib
+
+import pandas as pd
+import psycopg
+
+from insider import config
+
+
+def connect() -> psycopg.Connection:
+    # Why autocommit: without it, the first SELECT opens a transaction that stays open, and every
+    # `with conn.transaction()` below becomes a savepoint inside it, so nothing is saved until exit.
+    # With it, each `conn.transaction()` block is its own real transaction and commits on its own.
+    return psycopg.connect(config.DATABASE_URL, autocommit=True)
+
+
+def init_schema(conn) -> None:
+    """Apply schema.sql, but only when the file has changed since the last time.
+
+    Why: ALTER TABLE locks whole tables. Two ingests starting together once deadlocked here.
+    The advisory lock lets one in at a time, and the stored hash lets the rest skip the work.
+    """
+    sql = (config.ROOT / "db" / "schema.sql").read_text()
+    version = hashlib.sha256(sql.encode()).hexdigest()
+    with conn.transaction():
+        conn.execute("SELECT pg_advisory_xact_lock(4242)")   # any fixed number; released at the end
+        conn.execute("CREATE TABLE IF NOT EXISTS schema_version (hash text PRIMARY KEY)")
+        if conn.execute("SELECT 1 FROM schema_version WHERE hash = %s", (version,)).fetchone():
+            return
+        conn.execute(sql)
+        conn.execute("DELETE FROM schema_version")
+        conn.execute("INSERT INTO schema_version VALUES (%s)", (version,))
+
+
+def known_accessions(conn) -> set[str]:
+    return {row[0] for row in conn.execute("SELECT accession FROM filings")}
+
+
+def save_filing(conn, accession: str, issuer_cik: str, filed_on: str, url: str, trades: list[dict],
+                market: str = "US", status: str = "ok", note: str | None = None) -> None:
+    """Store one filing and its trades together, so a crash never leaves half a filing."""
+    with conn.transaction():
+        conn.execute(
+            "INSERT INTO filings (accession, issuer_cik, filed_on, url, market, status, note) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s) "
+            "ON CONFLICT (accession) DO NOTHING",
+            (accession, issuer_cik, filed_on, url, market, status, note),
+        )
+        with conn.cursor() as cur:
+            # Why named placeholders: each dict from form4.parse fills the row by key.
+            cur.executemany(
+                """INSERT INTO trades (accession, line_no, issuer_cik, ticker, company, insider_cik,
+                       insider_name, title, is_officer, is_director, trade_date, code, shares,
+                       price, shares_after, filed_on, market, currency, planned)
+                   VALUES (%(accession)s, %(line_no)s, %(issuer_cik)s, %(ticker)s, %(company)s,
+                       %(insider_cik)s, %(insider_name)s, %(title)s, %(is_officer)s, %(is_director)s,
+                       %(trade_date)s, %(code)s, %(shares)s, %(price)s, %(shares_after)s, %(filed_on)s,
+                       %(market)s, %(currency)s, %(planned)s)
+                   ON CONFLICT (accession, line_no) DO NOTHING""",
+                trades,
+            )
+
+
+# What each market view means in SQL. Fixed text chosen by key, never text typed by a user.
+MARKET_WHERE = {
+    "US": "t.market = 'US'",
+    "CA": "t.market = 'US' AND i.country = 'CA'",
+    "NG": "t.market = 'NG'",
+}
+
+
+def open_market_buys(conn, since: str, market: str = "US") -> pd.DataFrame:
+    """Open-market purchases (code P) by officers or directors, traded on or after `since`.
+
+    Trades made under a 10b5-1 plan are left out: they were scheduled months earlier.
+    """
+    sql = f"""
+        SELECT t.issuer_cik, t.ticker, t.company, t.insider_cik, t.insider_name, t.title, t.trade_date,
+               t.shares, t.price, (t.shares * t.price) AS value, t.currency, t.filed_on, t.accession, f.url
+        FROM trades t
+        JOIN filings f USING (accession)
+        LEFT JOIN issuers i ON i.issuer_cik = t.issuer_cik
+        WHERE t.code = 'P' AND (t.is_officer OR t.is_director) AND t.trade_date >= %s AND t.price > 0
+          AND t.planned IS NOT TRUE AND {MARKET_WHERE[market]}
+        ORDER BY t.issuer_cik, t.trade_date
+    """
+    with conn.cursor() as cur:
+        cur.execute(sql, (since,))
+        cols = [c.name for c in cur.description]
+        df = pd.DataFrame(cur.fetchall(), columns=cols)
+    if not df.empty:
+        df["trade_date"] = pd.to_datetime(df["trade_date"])
+        for col in ("shares", "price", "value"):
+            df[col] = df[col].astype(float)
+    return df
+
+
+def save_alerts(conn, alerts: pd.DataFrame) -> int:
+    """Insert new clusters. Returns how many were new (already-known ones are skipped)."""
+    new = 0
+    with conn.transaction():
+        for a in alerts.to_dict("records"):
+            cur = conn.execute(
+                """INSERT INTO alerts (issuer_cik, ticker, company, window_start, window_end,
+                       n_insiders, insiders, total_value, currency)
+                   VALUES (%(issuer_cik)s, %(ticker)s, %(company)s, %(window_start)s, %(window_end)s,
+                       %(n_insiders)s, %(insiders)s, %(total_value)s, %(currency)s)
+                   ON CONFLICT (issuer_cik, window_start) DO UPDATE
+                       SET window_end = EXCLUDED.window_end, n_insiders = EXCLUDED.n_insiders,
+                           insiders = EXCLUDED.insiders, total_value = EXCLUDED.total_value
+                   RETURNING (xmax = 0) AS inserted""",
+                a,
+            )
+            # Why xmax = 0: Postgres sets it to 0 only on a fresh insert, not on an update.
+            new += cur.fetchone()[0]
+    return new
+
+
+def delete_filing(conn, accession: str) -> None:
+    conn.execute("DELETE FROM filings WHERE accession = %s", (accession,))   # its trades go with it
+
+
+def trade_exists(conn, t: dict) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM trades WHERE issuer_cik = %(issuer_cik)s AND insider_cik = %(insider_cik)s "
+        "AND trade_date = %(trade_date)s AND code = %(code)s AND shares = %(shares)s LIMIT 1", t
+    ).fetchone() is not None
+
+
+def copy_trades(conn, df: pd.DataFrame) -> tuple[int, int]:
+    """Load many US trades at once. Filings already stored are left alone.
+
+    Why COPY into a temp table first: COPY is far faster than one INSERT per row, but it cannot
+    skip rows that already exist. So we copy to a scratch table, then INSERT ... SELECT the new ones.
+    """
+    cols = ", ".join(df.columns)
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("CREATE TEMP TABLE incoming (LIKE trades INCLUDING DEFAULTS) ON COMMIT DROP")
+        with cur.copy(f"COPY incoming ({cols}) FROM STDIN") as copy:
+            for row in df.astype(object).where(df.notna(), None).itertuples(index=False):
+                copy.write_row(row)
+        cur.execute("DELETE FROM incoming WHERE accession IN (SELECT accession FROM filings)")
+        cur.execute(
+            """INSERT INTO filings (accession, issuer_cik, filed_on, url)
+               SELECT DISTINCT ON (accession) accession, issuer_cik, filed_on,
+                      'https://www.sec.gov/Archives/edgar/data/' || issuer_cik || '/' || accession || '.txt'
+               FROM incoming"""
+        )
+        filings = cur.rowcount
+        cur.execute(f"INSERT INTO trades ({cols}) SELECT {cols} FROM incoming")
+        return filings, cur.rowcount
+
+
+def issuers_to_look_up(conn, since: str) -> list[str]:
+    return [r[0] for r in conn.execute(
+        """SELECT DISTINCT t.issuer_cik FROM trades t LEFT JOIN issuers i USING (issuer_cik)
+           WHERE t.market = 'US' AND t.code = 'P' AND t.trade_date >= %s AND i.issuer_cik IS NULL""", (since,))]
+
+
+def save_issuer(conn, cik: str, name: str, country: str | None) -> None:
+    conn.execute("INSERT INTO issuers VALUES (%s, %s, %s) ON CONFLICT (issuer_cik) DO UPDATE "
+                 "SET name = EXCLUDED.name, country = EXCLUDED.country", (cik, name, country))
+
+
+def read_df(conn, sql: str, params=()) -> pd.DataFrame:
+    with conn.cursor() as cur:
+        cur.execute(sql, params)
+        return pd.DataFrame(cur.fetchall(), columns=[c.name for c in cur.description])
