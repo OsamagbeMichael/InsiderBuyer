@@ -3,6 +3,7 @@
 import "server-only";
 import postgres from "postgres";
 import { cache } from "react";
+import type { Checkable } from "./checks";
 import { MARKETS, type Buy, type Market } from "./format";
 
 export type Cluster = {
@@ -46,7 +47,9 @@ export function everyCluster(): Promise<Summary[]> {
     total_value::float8 AS total, currency FROM clusters ORDER BY n_insiders DESC, total_value DESC`;
 }
 
-export async function bySlug(slug: string): Promise<Cluster | undefined> {
-  const [cluster] = await sql<Cluster[]>`SELECT ${columns} FROM clusters WHERE slug = ${slug}`;
+/** One cluster with everything its own page needs: who sold, the price fall, and the company's reports. */
+export async function bySlug(slug: string): Promise<(Cluster & Checkable) | undefined> {
+  const [cluster] = await sql<(Cluster & Checkable)[]>`SELECT ${columns}, sales, fall, figures, report
+    FROM clusters LEFT JOIN companies USING (issuer_cik) WHERE slug = ${slug}`;
   return cluster;
 }

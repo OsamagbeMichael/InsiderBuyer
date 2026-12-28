@@ -60,7 +60,7 @@ def company_lines(closes: pd.DataFrame, symbols: pd.DataFrame, shares: pd.DataFr
     lines = {}
     for cik, g in closes.groupby("cik"):
         day, price, cusip = g["day"].to_numpy(), g["price"].to_numpy(float), g["cusip"].to_numpy()
-        factor = np.ones(len(g))
+        factor, doubt = np.ones(len(g)), np.zeros(len(g), dtype=bool)
         with np.errstate(divide="ignore"):
             jumps = np.flatnonzero((price[1:] / price[:-1] >= 1.8) | (price[1:] / price[:-1] <= 0.6)) + 1
         for i in jumps:
@@ -72,10 +72,12 @@ def company_lines(closes: pd.DataFrame, symbols: pd.DataFrame, shares: pd.DataFr
                 if k and len(later):
                     change = later[-1] / vals[k - 1]
             factor[i] = split_factor(price[i - 1], price[i], cusip[i] != cusip[i - 1], change)
+            # A crash or a split? Only a steady share count proves a crash. The backtest ignores this mark; the website uses it.
+            doubt[i] = factor[i] == 1 and price[i] < price[i - 1] and not (change and 0.7 < change < 1.4)
         if (factor != 1).sum() > MAX_SPLITS:
             continue   # two different shares under one symbol, not a company that splits all the time
         adjusted = price / np.cumprod(factor)
-        lines[cik] = pd.DataFrame({"day": day, "raw": price, "price": adjusted})
+        lines[cik] = pd.DataFrame({"day": day, "raw": price, "price": adjusted, "doubt": doubt})
     return lines
 
 

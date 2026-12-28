@@ -19,6 +19,20 @@ Nigeria only publishes PDFs, so I wrote a reader that checks its own work and re
 
 **Apply for jobs from stage 5 onward.** Don't wait for stage 8.
 
+## Built 2026-12-27: what to check on each company page
+Facts only, never a score or "buy this". Any signal that claims to predict prices gets its rules written before it is tested.
+
+| Question on the page | Where the answer comes from |
+|---|---|
+| Who bought? | Job titles in the filings |
+| Had the price fallen? | SEC fails-to-deliver files. The SEC allows its data to be copied and passed on, with credit |
+| Was anyone selling? | Sales in the filings, 30 days either side, with scheduled sales marked |
+| Is the company healthy? | The company's own reports to the SEC |
+| Is it running out of money? | The same reports: cash against the last 12 months of use |
+| What could go wrong? | A link to the risk section of the latest annual report |
+
+US and Canada get all six. Nigeria gets the first and third.
+
 ## Later, only if a real user asks
 Email or Telegram alerts, insider scoring, Form 144, 13D/13G, per-company pages for search traffic, a public API.
 

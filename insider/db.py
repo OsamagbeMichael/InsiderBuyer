@@ -3,6 +3,7 @@ import hashlib
 
 import pandas as pd
 import psycopg
+from psycopg.types.json import Jsonb
 
 from insider import config
 
@@ -79,31 +80,33 @@ def insider_names(conn, issuer_cik: str) -> list[str]:
     return [r[0] for r in conn.execute("SELECT DISTINCT insider_name FROM trades WHERE issuer_cik = %s", (issuer_cik,))]
 
 
+# Impossible US prices: some filers type the TOTAL paid in the price-per-share box, which once turned a $25,000 buy
+# into $108 million. The test is over $1,000 AND over 20x the company's usual (median) price, so genuinely
+# expensive shares like NVR stay in.
+USUAL_PRICE = """
+    WITH usual AS (
+        SELECT issuer_cik, percentile_cont(0.5) WITHIN GROUP (ORDER BY price) AS price
+        FROM trades WHERE price > 0
+          AND issuer_cik IN (SELECT issuer_cik FROM trades WHERE market = 'US' AND code IN ('P', 'S') AND price > 1000)
+        GROUP BY issuer_cik
+    )"""
+POSSIBLE_PRICE = "t.price > 0 AND NOT (t.market = 'US' AND t.price > 1000 AND t.price > 20 * u.price)"
+
+
 def open_market_buys(conn, since: str, market: str = "US") -> pd.DataFrame:
     """Open-market purchases (code P) by officers or directors, traded on or after `since`.
 
     Trades made under a 10b5-1 plan are left out: they were scheduled months earlier.
-    So are impossible US prices: some filers type the TOTAL paid in the price-per-share box, which
-    turned a $25,000 buy into $108 million. The test is over $1,000 AND over 20x the company's usual
-    (median) price, so genuinely expensive shares like NVR stay in.
     """
-    sql = f"""
-        WITH usual AS (
-            SELECT issuer_cik, percentile_cont(0.5) WITHIN GROUP (ORDER BY price) AS price
-            FROM trades WHERE price > 0
-              AND issuer_cik IN (SELECT issuer_cik FROM trades WHERE market = 'US' AND code = 'P' AND price > 1000)
-            GROUP BY issuer_cik
-        )
-        SELECT t.issuer_cik, t.ticker, t.company, t.insider_cik, t.insider_name, t.title, t.trade_date,
+    sql = f"""{USUAL_PRICE}
+        SELECT t.issuer_cik, t.ticker, t.company, t.insider_cik, t.insider_name, t.title, t.is_officer, t.trade_date,
                t.shares, t.price, (t.shares * t.price) AS value, t.currency, t.filed_on, t.accession, f.url
         FROM trades t
         JOIN filings f USING (accession)
         LEFT JOIN issuers i ON i.issuer_cik = t.issuer_cik
         LEFT JOIN usual u ON u.issuer_cik = t.issuer_cik
-        WHERE t.code = 'P' AND (t.is_officer OR t.is_director) AND t.trade_date >= %s AND t.price > 0
-          AND t.planned IS NOT TRUE
-          AND NOT (t.market = 'US' AND t.price > 1000 AND t.price > 20 * u.price)
-          AND {MARKET_WHERE[market]}
+        WHERE t.code = 'P' AND (t.is_officer OR t.is_director) AND t.trade_date >= %s
+          AND t.planned IS NOT TRUE AND {POSSIBLE_PRICE} AND {MARKET_WHERE[market]}
         ORDER BY t.issuer_cik, t.trade_date
     """
     with conn.cursor() as cur:
@@ -115,6 +118,19 @@ def open_market_buys(conn, since: str, market: str = "US") -> pd.DataFrame:
         for col in ("shares", "price", "value"):
             df[col] = df[col].astype(float)
     return df
+
+
+def open_market_sales(conn, issuer_ciks: list[str]) -> pd.DataFrame:
+    """Sales (code S) by officers or directors of these companies, scheduled ones included and marked."""
+    df = read_df(conn, f"""{USUAL_PRICE}
+        SELECT t.issuer_cik, t.insider_cik, t.insider_name, t.title, t.trade_date, t.planned,
+               (t.shares * t.price)::float8 AS value, f.url
+        FROM trades t
+        JOIN filings f USING (accession)
+        LEFT JOIN usual u ON u.issuer_cik = t.issuer_cik
+        WHERE t.code = 'S' AND (t.is_officer OR t.is_director) AND t.issuer_cik = ANY(%s) AND {POSSIBLE_PRICE}
+    """, (issuer_ciks,))
+    return df.assign(trade_date=pd.to_datetime(df["trade_date"]))
 
 
 def save_alerts(conn, alerts: pd.DataFrame) -> int:
@@ -201,6 +217,30 @@ def latest_list_was_sent(conn) -> bool:
 
 def mark_sent(conn) -> None:
     conn.execute("UPDATE published SET sent = now() WHERE at = (SELECT max(at) FROM published)")
+
+
+def mark_unsent(conn) -> None:
+    """The company facts changed, so the online copy is out of date even though the clusters are the same."""
+    conn.execute("UPDATE published SET sent = NULL WHERE at = (SELECT max(at) FROM published)")
+
+
+def companies_to_check(conn, days: int) -> list[str]:
+    """SEC companies in the website's list that were never checked, or not in the last `days` days."""
+    return [r[0] for r in conn.execute(
+        """SELECT DISTINCT k.issuer_cik FROM clusters k LEFT JOIN companies c USING (issuer_cik)
+           WHERE k.issuer_cik IS NOT NULL AND (c.checked_at IS NULL OR c.checked_at < now() - make_interval(days => %s))""",
+        (days,))]
+
+
+def company_report(conn, cik: str) -> dict | None:
+    row = conn.execute("SELECT report FROM companies WHERE issuer_cik = %s", (cik,)).fetchone()
+    return row[0] if row else None
+
+
+def save_company(conn, cik: str, figures: dict | None, report: dict | None) -> None:
+    conn.execute("INSERT INTO companies (issuer_cik, figures, report) VALUES (%s, %s, %s) ON CONFLICT (issuer_cik) DO UPDATE "
+                 "SET figures = EXCLUDED.figures, report = EXCLUDED.report, checked_at = now()",
+                 (cik, figures and Jsonb(figures), report and Jsonb(report)))
 
 
 def last_filed(conn, market: str):

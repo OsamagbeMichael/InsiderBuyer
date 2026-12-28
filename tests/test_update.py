@@ -23,6 +23,8 @@ def world(monkeypatch):
     monkeypatch.setattr(update.db, "trade_count", lambda conn: state["trades"])
     monkeypatch.setattr(update.db, "published_trade_count", lambda conn: state["published"])
     monkeypatch.setattr(update.publish, "main", rebuild)
+    monkeypatch.setattr(update.prices, "download", lambda: None)
+    monkeypatch.setattr(update.companies, "refresh", lambda conn: 0)
     monkeypatch.setattr(update, "update_us", lambda conn: 0)
     monkeypatch.setattr(update, "update_ng", lambda conn: 0)
     return state
@@ -50,4 +52,14 @@ def test_one_broken_source_does_not_hold_back_the_other(world, monkeypatch):
 def test_finishes_a_publish_that_was_cut_off(world):
     world["published"] = 7
     update.run(None)
+    assert world["publishes"] == 1
+
+
+def test_missing_prices_do_not_stop_the_list(world, monkeypatch):
+    def broken():
+        raise ConnectionError("SEC is down")
+
+    world["published"] = 7
+    monkeypatch.setattr(update.prices, "download", broken)
+    assert update.run(None) is False
     assert world["publishes"] == 1

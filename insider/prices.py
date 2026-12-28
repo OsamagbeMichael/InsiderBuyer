@@ -38,7 +38,7 @@ def quarters(first: int = 2022) -> list[str]:
 def download() -> None:
     FOLDER.mkdir(parents=True, exist_ok=True)
     today = date.today()
-    wanted = {name: PRICE_URL.format(name) for y in range(2023, today.year + 1) for m in range(1, 13) for half in "ab"
+    wanted = {name: PRICE_URL.format(name) for y in range(2022, today.year + 1) for m in range(1, 13) for half in "ab"
               if (y, m) <= (today.year, today.month) for name in [f"cnsfails{y}{m:02}{half}.zip"]}
     wanted |= {f"shares{q}.json": SHARES_URL.format(q) for q in quarters()}
     for name, url in wanted.items():
@@ -56,10 +56,13 @@ def download() -> None:
         time.sleep(1 / config.REQUESTS_PER_SECOND)
 
 
-def closes() -> pd.DataFrame:
-    """Every price row: day, cusip (the share's own ID number), symbol, price. The price is the close before `day`."""
+def closes(first: str = "202301") -> pd.DataFrame:
+    """Every price row: day, cusip (the share's own ID number), symbol, price. The price is the close before `day`.
+    `first` is the earliest file to read. The backtest starts in 2023; a fall measured in 2023 needs 2022 as well."""
     frames = []
     for path in sorted(FOLDER.glob("cnsfails*.zip")):
+        if path.name < f"cnsfails{first}":
+            continue
         with zipfile.ZipFile(path) as z:
             raw = z.read(z.namelist()[0])
         frames.append(pd.read_csv(io.BytesIO(raw), sep="|", encoding="latin1", dtype=str, quoting=3, on_bad_lines="skip",

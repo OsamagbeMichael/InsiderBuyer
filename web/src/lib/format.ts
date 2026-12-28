@@ -2,6 +2,7 @@ export type Buy = {
   person: string;
   name: string;
   title: string | null;
+  role: "ceo" | "cfo" | "both" | "executive" | "director";
   date: string; // 2026-12-02
   shares: number;
   price: number;
@@ -79,7 +80,7 @@ export function personName(filed: string, market: Market): string {
   return calm([...ordered, ...suffix].join(" "));
 }
 
-export type Person = { person: string; name: string; title: string | null; date: string; shares: number; value: number };
+export type Person = { person: string; name: string; title: string | null; role: Buy["role"]; date: string; shares: number; value: number };
 
 /** One entry per person, on the day they first bought, earliest first. */
 export function people(buys: Buy[], market: Market): Person[] {
@@ -91,8 +92,8 @@ export function people(buys: Buy[], market: Market): Person[] {
       known.value += buy.value;
       if (buy.date < known.date) known.date = buy.date;
     } else {
-      const { person, date, shares, value } = buy;
-      found.set(person, { person, name: personName(buy.name, market), title: buy.title && calm(buy.title), date, shares, value });
+      const { person, role, date, shares, value } = buy;
+      found.set(person, { person, name: personName(buy.name, market), title: buy.title && calm(buy.title), role, date, shares, value });
     }
   }
   return [...found.values()].sort((a, b) => a.date.localeCompare(b.date) || b.value - a.value);

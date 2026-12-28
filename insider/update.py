@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 
 import psycopg
 
-from insider import config, db, ingest, ingest_ngx, issuers, publish, send
+from insider import companies, config, db, ingest, ingest_ngx, issuers, prices, publish, send
 
 LOOK_AGAIN = 4  # days before the newest stored filing, to pick up anything a failed run missed
 
@@ -49,7 +49,17 @@ def run(conn) -> bool:
     print(f"{datetime.now():%Y-%m-%d %H:%M}  new filings: {new}", flush=True)
     # Compare with the last publish, not with `new`: if a run is cut off before publishing, the next one finishes the job.
     if db.trade_count(conn) != db.published_trade_count(conn):
+        try:
+            prices.download()   # new SEC price files arrive twice a month
+        except Exception as err:   # the list is still worth publishing with the prices we have
+            healthy = False
+            print(f"  prices failed, will try again next time: {type(err).__name__}")
         publish.main()
+    try:
+        companies.refresh(conn)   # only companies new to the list, or not checked for a week
+    except Exception as err:
+        healthy = False
+        print(f"  company reports failed, will try again next time: {type(err).__name__}: {err}")
     if config.ONLINE_DATABASE_URL and not db.latest_list_was_sent(conn):   # so a failed send is tried again next time
         try:
             send.main()

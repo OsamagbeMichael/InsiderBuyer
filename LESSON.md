@@ -167,7 +167,7 @@ Hint: the result also has a `why` column.
 
 ## 13. Going online (2026-12-26): `insider/send.py` and `DEPLOY.md`
 
-**The one idea:** the public site gets as little as possible. One table, two countries, and a login that can't change anything.
+**The one idea:** the public site gets as little as possible. Two small tables, two countries, and a login that can't change anything.
 
 | Decision | Why |
 |---|---|
@@ -177,3 +177,28 @@ Hint: the result also has a `why` column.
 | **Tests run on a clean Linux machine at every push** | "It works on my Mac" is not proof. |
 
 **Question to answer aloud:** if someone stole the website's database password, what could they do, and what couldn't they?
+
+## 14. What to check (2026-12-27): `insider/facts.py`, `insider/companies.py`, `web/src/lib/checks.ts`
+
+**The one idea:** a wrong number is worse than no number. Every question on the company page can say nothing.
+
+| Decision | Why |
+|---|---|
+| **Python finds the numbers, one TypeScript file writes the sentences** | `checks.ts` has no database and no HTML in it, so every sentence can be tested in milliseconds. |
+| **"Nobody sold" and "we can't tell" are different** | An empty list means we looked. `NULL` means we have no sales that far back, and the question disappears. |
+| **"At least 40% below"** | The price files skip days, so we may miss the true high. The words match what the data can prove. |
+| **A crash that might be a share split shows nothing** | A 40-for-1 split looks like a 98% fall. Only a steady share count proves a crash. |
+| **Banks show no cash or debts** | Their "debts" are customers' savings. |
+
+**Three bugs only real data showed**
+1. Pay reports sent to shareholders reuse the profit label, sometimes in thousands. Filed later, they replaced the right number.
+2. One company put part of its sales under one label and the total under another. Sales looked 8 times bigger in a year. Now both years come from one label.
+3. A price fell 98% overnight. It was a split.
+
+**How they were found:** compare what we show with the company's own annual report, not with our own code.
+
+**Missions**
+1. In `web/src/lib/checks.ts`, delete `runway` and write it again from its tests: `npx vitest run -t runway`.
+2. Make the answer change when cash lasts under 12 months. Write the test first.
+
+**Question to answer aloud:** why does "last 12 months" need three numbers (last year + this year so far - the same months last year)?

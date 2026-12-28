@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { Checks } from "@/components/checks";
 import { Company } from "@/components/company";
+import { checks } from "@/lib/checks";
 import { bySlug } from "@/lib/clusters";
 import { companyName, marketFromPath, MARKETS, money, personName, shortDate } from "@/lib/format";
 
@@ -33,6 +35,9 @@ export default async function Page({ params }: Props) {
         All {MARKETS[c.market].name} companies
       </Link>
       <Company cluster={c} heading="h1" />
+
+      <h2 className="mt-10 text-2xl font-bold">What to check</h2>
+      <Checks checks={checks(c)} market={c.market} currency={c.currency} />
 
       <h2 className="mt-10 text-2xl font-bold">Purchases</h2>
       <div className="mt-4 overflow-x-auto bg-paper px-5 py-2" tabIndex={0} role="region" aria-label="Purchases">

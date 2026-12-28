@@ -42,12 +42,14 @@ EDGAR daily index ──► edgar.py ──► form4.py ──► db.py ──�
 | `insider/prices.py` | CLI: download free SEC price files and share counts |
 | `insider/backtest.py` | CLI: do clusters beat similar companies? |
 | `insider/publish.py` | CLI: rebuild the `clusters` table the website reads |
-| `insider/send.py` | CLI: copy the clusters to the online database. US and Canada only |
+| `insider/facts.py` | Facts about one cluster: buyers' roles, who sold, how far the price had fallen |
+| `insider/companies.py` | CLI: each company's sales, profit, cash and debts, and its list of risks, from its SEC reports |
+| `insider/send.py` | CLI: copy the clusters and companies to the online database. US and Canada only |
 | `insider/update.py` | CLI: the one to run. Checks every source, stores what is new, rebuilds only if something changed |
 | `web/` | The public website |
 | `insider/issuers.py` | CLI: find each company's home country, for the Canada view |
 | `db/schema.sql` | Tables: `filings`, `trades`, `alerts`, `issuers` |
-| `db/clusters.sql` | The one table the website reads |
+| `db/clusters.sql` | The two tables the website reads: `clusters` and `companies` |
 | `.github/workflows/tests.yml` | Runs every test and builds the site on each push |
 
 ## Run it
@@ -61,7 +63,9 @@ uv run --env-file .env python -m insider.ingest --days 30      # US filings newe
 uv run --env-file .env python -m insider.ingest_ngx --days 60  # Nigeria
 uv run --env-file .env python -m insider.issuers --days 365    # which US filers are Canadian
 uv run --env-file .env python -m insider.detect
+uv run --env-file .env python -m insider.prices      # SEC price files, for the price falls
 uv run --env-file .env python -m insider.publish     # work out the clusters for the website
+uv run --env-file .env python -m insider.companies   # look up each company's own reports
 uv run --env-file .env streamlit run app.py          # private dashboard, all the raw data
 uv run pytest
 ```
@@ -89,7 +93,8 @@ npm run dev                  # http://localhost:3030
 npm test
 ```
 
-Next.js, TypeScript and Tailwind in `web/`. It reads one table, `clusters`, which `insider.publish` rebuilds. Python owns the
+Next.js, TypeScript and Tailwind in `web/`. It reads two tables: `clusters`, which `insider.publish` rebuilds, and
+`companies`, which `insider.companies` fills. Each company is checked again once a week. Python owns the
 rule and the website only displays the result, so the rule is never written twice. The look is described in `web/DESIGN.md`.
 
 To put it online, follow [DEPLOY.md](DEPLOY.md). Nigeria is left out online: the exchange's terms need written permission first.
@@ -129,7 +134,7 @@ everyone paid one identical price on one day are treated as share sales and hidd
 | Code | Meaning | Used here? |
 |---|---|---|
 | **P** | Open-market or private purchase with their own money | **Yes, this is the signal** |
-| S | Sale | No |
+| S | Sale | Not for clusters. Shown beside them as "Was anyone selling?" |
 | A | Grant or award from the company | No: free shares, not a bet |
 | M | Option exercise | No: often paired with a sale |
 | F | Shares withheld to pay tax | No |

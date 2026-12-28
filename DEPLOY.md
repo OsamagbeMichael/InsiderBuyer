@@ -4,7 +4,7 @@
 personal, non-commercial use. If this ever earns money, it needs a paid plan or another host.
 
 ```
-Your Mac: all filings, all countries  ──►  Neon: one table, US and Canada  ──►  Vercel: the website
+Your Mac: all filings, all countries  ──►  Neon: two tables, US and Canada ──►  Vercel: the website
           (insider.send, owner login)                      (site_reader login, can only read)
 ```
 
@@ -58,9 +58,9 @@ uv run --env-file .env python -m insider.send
 |---|---|
 | `uv run` | Runs Python with this project's packages |
 | `--env-file .env` | Loads your settings, including the address above |
-| `python -m insider.send` | Creates the `clusters` table on Neon if missing, empties it, and fills it with your US and Canadian clusters |
+| `python -m insider.send` | Creates the `clusters` and `companies` tables on Neon if missing, empties them, and fills them with your US and Canadian rows |
 
-It only replaces the online `clusters` table. Nothing on your Mac is deleted. If it fails halfway, the online table stays as it was.
+It only replaces those two online tables. Nothing on your Mac is deleted. If it fails halfway, the online tables stay as they were.
 **You should see:** `Sent 1390 clusters: US, CA` (the number on 2026-12-26).
 
 ## 5. Put the website online

@@ -3,7 +3,7 @@ import { calm, companyName, daysBetween, marketFromPath, money, people, personNa
 import { toWeeks } from "./weeks";
 
 const buy = (person: string, date: string, value = 100): Buy => ({
-  person, name: person, title: null, date, shares: 1, price: value, value, url: "",
+  person, name: person, title: null, role: "director", date, shares: 1, price: value, value, url: "",
 });
 
 describe("format", () => {

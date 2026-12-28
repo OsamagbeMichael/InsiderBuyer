@@ -15,3 +15,16 @@ CREATE TABLE IF NOT EXISTS clusters (
     buys          jsonb   NOT NULL         -- [{name, title, date, shares, price, value, url}]
 );
 CREATE INDEX IF NOT EXISTS clusters_latest_idx ON clusters (market, window_end DESC);
+
+-- ── Facts to check (added 2026-12-27) ───────────────────────────────────────────
+ALTER TABLE clusters ADD COLUMN IF NOT EXISTS issuer_cik text;    -- finds the company below. NULL for Nigeria
+ALTER TABLE clusters ADD COLUMN IF NOT EXISTS sales jsonb;        -- who sold within 30 days. NULL = we can't tell
+ALTER TABLE clusters ADD COLUMN IF NOT EXISTS fall jsonb;         -- {high, on, paid, below}. NULL = not enough prices
+
+-- One row per company in the list above, from its own SEC reports. Filled by `python -m insider.companies`.
+CREATE TABLE IF NOT EXISTS companies (
+    issuer_cik  text PRIMARY KEY,
+    figures     jsonb,                     -- sales, profit, cash, what it owes, cash used. NULL = none we can read
+    report      jsonb,                     -- latest annual report: {form, filed, url, risks}
+    checked_at  timestamptz NOT NULL DEFAULT now()
+);

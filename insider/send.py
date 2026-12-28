@@ -2,7 +2,7 @@
 
     uv run --env-file .env python -m insider.send
 
-Only the `clusters` table leaves this computer, and only the countries in ONLINE_MARKETS. The online list is
+Only the `clusters` and `companies` tables leave this computer, and only the countries in ONLINE_MARKETS. They are
 replaced in one transaction, so visitors see the old list or the new one. Safe to run again.
 """
 import sys
@@ -13,20 +13,29 @@ from psycopg.types.json import Jsonb
 from insider import config, db
 
 COLUMNS = ["slug", "market", "ticker", "company", "window_start", "window_end", "n_insiders", "total_value",
-           "currency", "same_price", "buys"]
+           "currency", "same_price", "buys", "issuer_cik", "sales", "fall"]
+COMPANY_COLUMNS = ["issuer_cik", "figures", "report", "checked_at"]
+
+
+def fill(cur, table: str, columns: list[str], rows: list[tuple]) -> None:
+    """Empty the online table and load these rows."""
+    cur.execute(f"DELETE FROM {table}")
+    with cur.copy(f"COPY {table} ({', '.join(columns)}) FROM STDIN") as copy:
+        for row in rows:
+            copy.write_row([Jsonb(v) if isinstance(v, (dict, list)) else v for v in row])
 
 
 def send(local, online, markets: list[str]) -> int:
-    names = ", ".join(COLUMNS)
-    rows = local.execute(f"SELECT {names} FROM clusters WHERE market = ANY(%s)", (markets,)).fetchall()
+    rows = local.execute(f"SELECT {', '.join(COLUMNS)} FROM clusters WHERE market = ANY(%s)", (markets,)).fetchall()
     if not rows:   # an empty list here means something is wrong at home, so leave the live site alone
         raise ValueError(f"no clusters to send for {markets}")
+    companies = local.execute(
+        f"""SELECT {', '.join(COMPANY_COLUMNS)} FROM companies
+            WHERE issuer_cik IN (SELECT issuer_cik FROM clusters WHERE market = ANY(%s))""", (markets,)).fetchall()
     with online.transaction(), online.cursor() as cur:
         cur.execute((config.ROOT / "db" / "clusters.sql").read_text())
-        cur.execute("DELETE FROM clusters")
-        with cur.copy(f"COPY clusters ({names}) FROM STDIN") as copy:
-            for row in rows:
-                copy.write_row([*row[:-1], Jsonb(row[-1])])
+        fill(cur, "clusters", COLUMNS, rows)
+        fill(cur, "companies", COMPANY_COLUMNS, companies)
     db.mark_sent(local)
     return len(rows)
 
