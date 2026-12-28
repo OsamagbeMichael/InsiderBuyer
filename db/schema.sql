@@ -61,3 +61,10 @@ CREATE TABLE IF NOT EXISTS issuers (
     name        text NOT NULL,
     country     text                      -- 'CA', 'US', or the SEC's own code for anywhere else
 );
+
+-- One row each time the website's list is rebuilt. If trades has grown since, there is something new to publish.
+CREATE TABLE IF NOT EXISTS published (
+    at      timestamptz PRIMARY KEY DEFAULT now(),
+    trades  bigint NOT NULL
+);
+ALTER TABLE published ADD COLUMN IF NOT EXISTS sent timestamptz;   -- when this list reached the online database

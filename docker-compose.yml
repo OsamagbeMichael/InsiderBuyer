@@ -3,6 +3,7 @@ services:
   db:
     image: postgres:17-alpine
     container_name: insider-clusters-db
+    restart: unless-stopped   # comes back by itself when Docker starts
     environment:
       POSTGRES_USER: insider
       POSTGRES_PASSWORD: insider_local_only

@@ -1,0 +1,42 @@
+name: Tests
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read   # these jobs only read the code
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv run --frozen pytest
+
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:   # an empty, throwaway database: the build reads the clusters table
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: throwaway
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      DATABASE_URL: postgresql://postgres:throwaway@localhost:5432/postgres
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ../db/clusters.sql
+      - run: npm run build   # also checks the types

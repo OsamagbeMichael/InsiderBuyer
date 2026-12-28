@@ -4,3 +4,10 @@ __pycache__/
 data/
 .pytest_cache/
 .DS_Store
+
+# website
+node_modules/
+.next/
+web/.env.local
+*.tsbuildinfo
+next-env.d.ts

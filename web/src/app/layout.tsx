@@ -1,0 +1,30 @@
+import type { Metadata } from "next";
+import { Courier_Prime, Schibsted_Grotesk } from "next/font/google";
+import Link from "next/link";
+import "./globals.css";
+
+const schibsted = Schibsted_Grotesk({ subsets: ["latin", "latin-ext"], variable: "--font-schibsted" });
+const courier = Courier_Prime({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-courier" });
+
+export const metadata: Metadata = {
+  title: { default: "Insider Clusters", template: "%s | Insider Clusters" },
+  description: "Companies where three or more insiders bought shares within a week.",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" className={`${schibsted.variable} ${courier.variable}`}>
+      <body className="mx-auto flex min-h-dvh max-w-[96rem] flex-col px-4 font-sans sm:px-8 lg:px-12">
+        <header className="flex items-center justify-between gap-3 py-5 whitespace-nowrap">
+          <Link href="/" className="py-2 font-extrabold sm:text-lg">Insider Clusters</Link>
+          <nav className="flex gap-4 max-sm:text-sm sm:gap-8">
+            <Link href="/united-states" className="py-2 underline-offset-4 hover:underline">Companies</Link>
+            <Link href="/how-it-works" className="py-2 underline-offset-4 hover:underline">How it works</Link>
+          </nav>
+        </header>
+        <main className="flex-1">{children}</main>
+        <footer className="py-8 text-sm text-haze">For research. This is not investment advice.</footer>
+      </body>
+    </html>
+  );
+}

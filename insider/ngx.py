@@ -11,6 +11,7 @@ the numbers disagree, the filing is saved with status 'review' and a reason, and
 """
 import io
 import re
+import unicodedata
 from datetime import date, datetime
 
 from pypdf import PdfReader
@@ -19,7 +20,7 @@ BUY = re.compile(r"\b(p ?urchase[sd]?|buy(?:ing)?|bought|acqui\w+)\b", re.I)
 SELL = re.compile(r"\b(s ?ales?|sell(?:ing)?|sold|dispos\w+)\b", re.I)  # some PDFs extract as "S ale"
 # Shares received through a plan, gift or transfer are not a bet with the insider's own money.
 NOT_A_BET = re.compile(
-    r"crystal|vest|incentive|award|grant|option|bonus|gift|transfer|scheme|rights issue|scrip", re.I
+    r"crystal|(?<!di)(?<!in)vest|incentive|award|grant|option|bonus|gift|transfer|scheme|rights issue|scrip|employee share|share ownership", re.I
 )
 
 # "Price(s) and volume(s)", "Volumes (s) and Price(s)", "Volume and price"...
@@ -30,6 +31,32 @@ _PRICE = re.compile(rf"(?:₦|NGN|=N=|#|\bN)\s*({_NUM})", re.I)
 _VOLUME = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\s?\d{3})+|\d+)(?![\d.,]*\d)")
 _MONTH = {m: i for i, m in enumerate(
     "jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
+
+
+# NGX insiders include all staff and their relatives. A cluster should mean people who run the company:
+# the board, chiefs, heads of a department and general managers. A plain "Manager" or "Officer" is not enough.
+_DIRECTOR = re.compile(r"director(?!ate)|\bCEO\b", re.I)
+_SENIOR = re.compile(r"director(?!ate)|chief|chair|founder|president|secretary|\bHOD\b|"
+                     r"head(?!\s*(?:office|trader|teller))|general\s+(?:manager|counsel)|controller|"
+                     r"\b(?:CEO|CFO|COO|CRO|CIO|MD|GMD|DMD|ED|GM|DGM|AGM)\b", re.I)
+_CONNECTED = re.compile(r"connected|relative|related|spouse|\bwife\b|husband|\bson\b|daughter|sibling|"
+                        r"(?:owned|founded)\s+by", re.I)
+# "Personal Assistant to Group CEO" names a boss, but isn't one. "Assistant General Manager" is fine.
+_AIDE = re.compile(r"\b(?:PA|SA|TA|assistant|secretary)\s+to\b", re.I)
+_LINE = re.compile(rf"({_NUM})\s*(?:units?|(?:ordinary\s+)?shares?)?\s*(?:@|\bat\b)\s*(?:a\s+price\s+of\s+)?(?:₦|NGN|=N=|#|N)\s*({_NUM})", re.I)
+
+
+MIN_TEXT = 200   # fewer letters than this means the page is a picture
+SCANNED = "scanned image: no text in the PDF"
+
+
+def roles(position: str) -> tuple[bool, bool]:
+    """(is a director, is a senior officer) for the job title written on a notice."""
+    director = bool(_DIRECTOR.search(position))
+    shareholder_only = bool(re.search(r"shareholder", position, re.I)) and not director
+    if _CONNECTED.search(position) or _AIDE.search(position) or shareholder_only:
+        return False, False
+    return director, bool(_SENIOR.search(position))
 
 
 class NeedsReview(ValueError):
@@ -82,10 +109,41 @@ def _volumes(text: str) -> list[float]:
     return [_number(v) for v in _VOLUME.findall(_PRICE.sub(" ", text)) if _number(v) >= 100]
 
 
+def _average_price(lines: str, stated: float | None, shares: float) -> float | None:
+    """Average price per share. Companies often state a simple average, or a wrong one, so when every
+    line reads as "volume at price" we work out the real average, weighted by volume."""
+    lines = re.sub(r"(\d),\s+(?=\d{3}\b)", r"\1,", lines)
+    pairs = [(_number(v), _number(p)) for v, p in _LINE.findall(lines)]
+    if pairs and abs(sum(v for v, _ in pairs) - shares) <= max(1, shares * 0.001):
+        weighted = sum(v * p for v, p in pairs) / sum(v for v, _ in pairs)
+        simple = sum(p for _, p in pairs) / len(pairs)
+        # A stated simple average is fine. Anything else far from the lines means a typo in one of
+        # them (N35,070 for N350.70), and we can't know which.
+        if stated and abs(stated - weighted) > 0.05 * weighted and abs(stated - simple) > 0.01 * simple:
+            raise NeedsReview(f"stated price {stated:g} does not match the listed prices, which average {weighted:g}")
+        return weighted
+    listed = [_number(p) for p in _PRICE.findall(lines)]
+    if stated and listed and not min(listed) * 0.98 <= stated <= max(listed) * 1.02:
+        raise NeedsReview(f"stated price {stated:g} is outside the listed prices {min(listed):g} to {max(listed):g}")
+    return stated
+
+
+def number_sections(text: str) -> tuple[str, str]:
+    """The two places a form states its numbers: the trades one by one, and the total."""
+    flat = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text))
+    return (_between(flat, _PRICE_LABEL, r"(?:\bd\s*\)?\s*)?aggregate\s+information"),
+            _between(flat, r"aggregate\s+information", r"(?:\be\s*\)?\s*)?" + _DATE_LABEL))
+
+
+def prices_in(text: str) -> list[float]:
+    return [_number(p) for p in _PRICE.findall(text)]
+
+
 def parse(text: str, accession: str, symbol: str, company: str, filed_on: date) -> dict:
     """One trade from one form. Raises NeedsReview instead of guessing."""
-    if len(text.strip()) < 200:
-        raise NeedsReview("scanned image: no text in the PDF")
+    text = unicodedata.normalize("NFKC", text)   # some PDFs join letters: "notiﬁcation" -> "notification"
+    if len(text.strip()) < MIN_TEXT:
+        raise NeedsReview(SCANNED)
     if len(re.findall(r"nature\s+of\s+(?:the\s+)?transaction", text, re.I)) > 2:
         raise NeedsReview("several transactions in one form")
 
@@ -99,9 +157,7 @@ def parse(text: str, accession: str, symbol: str, company: str, filed_on: date) 
     amendment = _between(flat, r"initial\s+notification\s*/\s*amendment", r"\b3\s*\.?\s*v?\s*details")
     nature = _between(flat, r".*nature\s+of\s+(?:the\s+)?transaction",
                       r"(?:\bc\s*\)?\s*)?" + _PRICE_LABEL)
-    lines = _between(flat, _PRICE_LABEL,
-                     r"(?:\bd\s*\)?\s*)?aggregate\s+information")
-    total = _between(flat, r"aggregate\s+information", r"(?:\be\s*\)?\s*)?" + _DATE_LABEL)
+    lines, total = number_sections(text)
     when = _between(flat, _DATE_LABEL, r"place\s+of\s+(?:the\s+)?transaction")
 
     if not name or len(name) > 90:
@@ -131,21 +187,22 @@ def parse(text: str, accession: str, symbol: str, company: str, filed_on: date) 
     if parts and abs(sum(parts) - shares) > max(1, shares * 0.001):
         raise NeedsReview(f"lines add up to {sum(parts):,.0f}, form says {shares:,.0f}")
 
-    prices = [_number(p) for p in _PRICE.findall(total)] or [_number(p) for p in _PRICE.findall(lines)]
+    prices = prices_in(total) or prices_in(lines)
     if not prices and code != "A":
         raise NeedsReview("price not found")
     if prices and max(prices) > 3 * min(prices):
         raise NeedsReview(f"prices disagree: {prices[:4]}")
 
-    outsider = re.search(r"(substantial|majority)\s+shareholder", position, re.I) and not re.search(r"director", position, re.I)
+    price = _average_price(lines, sum(prices) / len(prices) if prices else None, shares)
+    is_director, is_officer = roles(position)
     return {
         "accession": accession, "line_no": 0, "market": "NG", "currency": "NGN",
         "issuer_cik": f"NG:{symbol}", "ticker": symbol, "company": company,
         "insider_cik": person_key(name), "insider_name": name, "title": position[:120] or None,
-        "is_director": bool(re.search(r"director|\bCEO\b", position, re.I)),
-        "is_officer": not outsider, "planned": None,
+        "is_director": is_director,
+        "is_officer": is_officer, "planned": None,
         "trade_date": traded.isoformat(), "code": code, "shares": shares,
-        "price": sum(prices) / len(prices) if prices else None,   # a range like N2.61-N2.66: use the middle
+        "price": price,
         "shares_after": None, "filed_on": filed_on.isoformat(),
     }
 

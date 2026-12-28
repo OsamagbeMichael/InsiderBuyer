@@ -35,18 +35,23 @@ def lookup(cik: str) -> tuple[str, str, str | None] | None:
     return cik, data["name"], country_of(data)
 
 
+def look_up_new(conn, days: int = 365) -> int:
+    """Look up companies we have no country for yet. Returns how many there were."""
+    ciks = db.issuers_to_look_up(conn, since_date(days))
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for found in pool.map(lookup, ciks):
+            if found:
+                db.save_issuer(conn, *found)
+    return len(ciks)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--days", type=int, default=365, help="companies with insider buys in this many days")
     args = parser.parse_args()
     with db.connect() as conn:
         db.init_schema(conn)
-        ciks = db.issuers_to_look_up(conn, since_date(args.days))
-        print(f"{len(ciks)} companies to look up")
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            for found in pool.map(lookup, ciks):
-                if found:
-                    db.save_issuer(conn, *found)
+        print(f"{look_up_new(conn, args.days)} companies looked up")
         for row in conn.execute("SELECT coalesce(country, '?'), count(*) FROM issuers GROUP BY 1 ORDER BY 2 DESC LIMIT 5"):
             print(*row)
 

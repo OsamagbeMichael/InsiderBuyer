@@ -64,64 +64,55 @@ elif market == "NG":
 
 buys = load_buys(lookback, market)
 
-try:
-    clusters = find_clusters(buys, window, min_insiders, min_value)
-    if hide_offerings:
-        clusters = clusters[~clusters["likely_offering"].astype(bool)].reset_index(drop=True)
-except NotImplementedError:
-    st.warning(
-        "**Your piece is not written yet.** `cluster_windows` in `insider/clusters.py` finds the clusters. "
-        "Write it until `uv run pytest tests/test_clusters.py` passes, then refresh. "
-        "Below are the raw open-market buys in the meantime."
-    )
-    clusters = None
+clusters = find_clusters(buys, window, min_insiders, min_value)
+if hide_offerings:
+    clusters = clusters[~clusters["likely_offering"].astype(bool)].reset_index(drop=True)
 
 c1, c2, c3 = st.columns(3)
 c1.metric("Open-market insider buys", f"{len(buys):,}")
 c2.metric("Companies with buys", f"{buys['issuer_cik'].nunique() if not buys.empty else 0:,}")
-c3.metric("Clusters", "—" if clusters is None else f"{len(clusters):,}")
+c3.metric("Clusters", f"{len(clusters):,}")
 
-if clusters is not None:
-    st.subheader("Clusters")
-    if clusters.empty:
-        st.info("No clusters with these rules. Try a longer look-back or a wider window.")
-    else:
-        st.dataframe(
-            clusters.drop(columns=["issuer_cik", "currency", "likely_offering"]),
-            hide_index=True,
-            use_container_width=True,
-            column_config={
-                "total_value": st.column_config.NumberColumn("Total bought", format=money),
-                "n_insiders": st.column_config.NumberColumn("Insiders"),
-                "same_price": st.column_config.CheckboxColumn(
-                    "Same price?", help="Everyone paid exactly the same price. Look closer: the deal may have been arranged."),
-                "window_start": "From",
-                "window_end": "To",
-            },
-        )
-        pick = st.selectbox(
-            "Look inside a cluster",
-            clusters.index,
-            format_func=lambda i: f"{clusters.at[i, 'ticker'] or clusters.at[i, 'company']} "
-            f"({clusters.at[i, 'window_start']})",
-        )
-        chosen = clusters.loc[pick]
-        detail = buys[
-            (buys["issuer_cik"] == chosen["issuer_cik"])
-            & (buys["trade_date"].dt.date >= chosen["window_start"])
-            & (buys["trade_date"].dt.date <= chosen["window_end"])
-        ]
-        st.dataframe(
-            detail[["trade_date", "insider_name", "title", "shares", "price", "value", "filed_on", "url"]],
-            hide_index=True,
-            use_container_width=True,
-            column_config={
-                "trade_date": st.column_config.DateColumn("Traded"),
-                "price": st.column_config.NumberColumn(format=f"{rules['symbol']}%.2f"),
-                "value": st.column_config.NumberColumn(format=money),
-                "url": st.column_config.LinkColumn("Source", display_text="Open filing"),
-            },
-        )
+st.subheader("Clusters")
+if clusters.empty:
+    st.info("No clusters with these rules. Try a longer look-back or a wider window.")
+else:
+    st.dataframe(
+        clusters.drop(columns=["issuer_cik", "currency", "likely_offering"]),
+        hide_index=True,
+        use_container_width=True,
+        column_config={
+            "total_value": st.column_config.NumberColumn("Total bought", format=money),
+            "n_insiders": st.column_config.NumberColumn("Insiders"),
+            "same_price": st.column_config.CheckboxColumn(
+                "Same price?", help="Everyone paid exactly the same price. Look closer: the deal may have been arranged."),
+            "window_start": "From",
+            "window_end": "To",
+        },
+    )
+    pick = st.selectbox(
+        "Look inside a cluster",
+        clusters.index,
+        format_func=lambda i: f"{clusters.at[i, 'ticker'] or clusters.at[i, 'company']} "
+        f"({clusters.at[i, 'window_start']})",
+    )
+    chosen = clusters.loc[pick]
+    detail = buys[
+        (buys["issuer_cik"] == chosen["issuer_cik"])
+        & (buys["trade_date"].dt.date >= chosen["window_start"])
+        & (buys["trade_date"].dt.date <= chosen["window_end"])
+    ]
+    st.dataframe(
+        detail[["trade_date", "insider_name", "title", "shares", "price", "value", "filed_on", "url"]],
+        hide_index=True,
+        use_container_width=True,
+        column_config={
+            "trade_date": st.column_config.DateColumn("Traded"),
+            "price": st.column_config.NumberColumn(format=f"{rules['symbol']}%.2f"),
+            "value": st.column_config.NumberColumn(format=money),
+            "url": st.column_config.LinkColumn("Source", display_text="Open filing"),
+        },
+    )
 
 st.subheader("All open-market buys")
 if buys.empty:

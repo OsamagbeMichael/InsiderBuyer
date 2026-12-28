@@ -65,7 +65,9 @@ def parse(filing_text: str, accession: str, filed_on: str) -> list[dict]:
         # Why [:10]: some filers append a timezone, e.g. "2026-11-16-05:00".
         traded = (_text(tx, "transactionDate") or "")[:10]
         # Filers mistype years ("0023-06-23"). ISO dates compare correctly as plain text.
-        if shares is None or not "2000" < traded <= filed_on:
+        # A blank code means we can't tell a purchase from a gift, so that line is dropped and the rest kept.
+        code = _text(tx, "transactionCoding/transactionCode")
+        if shares is None or not code or not "2000" < traded <= filed_on:
             continue
         rows.append(
             {
@@ -83,7 +85,7 @@ def parse(filing_text: str, accession: str, filed_on: str) -> list[dict]:
                 "is_officer": is_officer,
                 "is_director": is_director,
                 "trade_date": traded,
-                "code": _text(tx, "transactionCoding/transactionCode"),
+                "code": code,
                 "shares": shares,
                 "price": _num(tx, "transactionAmounts/transactionPricePerShare"),
                 "shares_after": _num(tx, "postTransactionAmounts/sharesOwnedFollowingTransaction"),

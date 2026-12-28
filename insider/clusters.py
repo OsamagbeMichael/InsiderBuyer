@@ -1,7 +1,7 @@
 """Find clusters: several different insiders at one company buying within a few days.
 
 Two layers:
-  cluster_windows  plain Python, one company at a time  <- YOUR PIECE (see the spec below)
+  cluster_windows  plain Python, one company at a time
   find_clusters    pandas plumbing: filter, group by company, call cluster_windows, total it up
 """
 from datetime import date, timedelta
@@ -12,7 +12,7 @@ from insider import config
 
 
 def cluster_windows(buys: list[tuple[date, str]], window_days: int, min_insiders: int) -> list[tuple[date, date, set[str]]]:
-    """YOUR PIECE. Find the clusters in ONE company's buys.
+    """Find the clusters in ONE company's buys.
 
     buys          list of (trade_date, insider_id), already sorted by date (oldest first).
                   The same insider can appear more than once (they bought on two days).
@@ -38,9 +38,21 @@ def cluster_windows(buys: list[tuple[date, str]], window_days: int, min_insiders
       Jan 20 D alone is never a cluster.
 
     Check it:  uv run pytest tests/test_clusters.py   (6 tests, all must pass)
-    Hint 1 if stuck: a `while i < len(buys)` loop with an index is easier here than `for`.
     """
-    raise NotImplementedError("Your piece: write cluster_windows. Spec is in the docstring above.")
+    clusters = []
+    i = 0  # the finger: which buy we are standing on
+    while i < len(buys):
+        start = buys[i][0]
+        last_day = start + timedelta(days=window_days)
+        window = [buy for buy in buys[i:] if buy[0] <= last_day]
+        insiders = {insider for _, insider in window}  # a set, so buying twice counts once
+
+        if len(insiders) >= min_insiders:
+            clusters.append((start, window[-1][0], insiders))
+            i += len(window)  # jump past every buy we just used
+        else:
+            i += 1
+    return clusters
 
 
 def find_clusters(

@@ -10,6 +10,11 @@ DATABASE_URL = os.environ.get(
     "DATABASE_URL", "postgresql://insider:insider_local_only@localhost:5434/insider"
 )
 
+# The hosted database the public website reads. Empty = the site isn't online, so nothing is sent.
+ONLINE_DATABASE_URL = os.environ.get("ONLINE_DATABASE_URL", "")
+# Countries shown online. Nigeria is off: the exchange's terms forbid republishing without written permission.
+ONLINE_MARKETS = [m.strip() for m in os.environ.get("ONLINE_MARKETS", "US,CA").split(",") if m.strip()]
+
 # SEC allows 10 requests a second. Stay under it so we are never blocked.
 REQUESTS_PER_SECOND = 8
 

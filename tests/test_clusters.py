@@ -1,4 +1,4 @@
-"""Checks for cluster_windows (your piece). Run: uv run pytest tests/test_clusters.py"""
+"""Checks for cluster_windows. Run: uv run pytest tests/test_clusters.py"""
 from datetime import date
 
 from insider.clusters import cluster_windows

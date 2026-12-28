@@ -29,19 +29,25 @@ US company insiders (officers, directors, 10% owners) must report every trade in
 5. **`insider/clusters.py`**: `find_clusters` filters by dollar value, runs `groupby("issuer_cik")`, calls **your** `cluster_windows`, then builds one summary row per cluster.
 6. **`insider/detect.py`** and **`app.py`**: two front doors onto the same `find_clusters`.
 
-## 4. Your piece: `cluster_windows`
+## 4. The heart of it: `cluster_windows`
 
-In `insider/clusters.py`. The docstring is the full spec. It's about 15 lines of plain Python: a `while` loop, a set, and date maths with `timedelta`.
+Added 2026-12-24. **You own it once you can explain it.** Picture buys as cards, oldest first, and a finger on one card.
 
-```bash
-uv run pytest tests/test_clusters.py      # 6 tests; they fail until you write it
-```
+| Code | In plain words |
+|---|---|
+| `i = 0` | Put your finger on the first card |
+| `while i < len(buys)` | Keep going until the cards run out |
+| `last_day = start + timedelta(days=window_days)` | The limit: first buy plus 7 days |
+| `window = [buy for buy in buys[i:] if buy[0] <= last_day]` | Pick up every card up to and including the limit |
+| `insiders = {insider for _, insider in window}` | Count people, not purchases: a set drops repeats |
+| `i += len(window)` | Cluster found: jump past the cards you used |
+| `i += 1` | No cluster: move one card along |
 
-When all 6 pass, refresh the dashboard: the warning disappears and the Clusters table fills in. Then run `uv run --env-file .env python -m insider.detect` for your first real alerts.
+**Mission:** change `i += len(window)` to `i += 1` and run `uv run pytest tests/test_clusters.py`. All 6 tests still pass, yet the code is now wrong. Write a seventh test that catches it, then put the line back. *Hint:* try four different people buying on four days in a row. How many clusters should that be?
 
-If you get stuck, ask for **one hint**. Hint 1 is already in the docstring.
+**Known limit:** it starts from the earliest buy, so for `Jan 1 A, Jan 3 B, Jan 9 C, Jan 10 D` it finds `B, C, D`, because A, B, C don't fit in 7 days.
 
-**Predict before you write:** for `[(Jan 1, A), (Jan 3, B), (Jan 9, C), (Jan 10, D)]` with `window_days=7, min_insiders=3`, what does it return? Write your answer down, then add it as a seventh test.
+**Bug found by looking at the results (2026-12-24):** the code passed every test, but two tiny companies showed $454M and $142M of buying. The filers had typed the total into the price box. Tests check your logic. Only looking at the output checks your data.
 
 ## 5. Rebuild missions (easiest first)
 
@@ -89,3 +95,85 @@ Each mission gets a fresh file in `Practise/`. No peeking at this project until 
 
 **Extra mission:** in a fresh file, write `person_key(name)` so "OKPALA CHIBUZOR" and "Mr. Chibuzor Okpala" give the same key.
 *Check:* `uv run pytest tests/test_ngx.py -k same_person`.
+
+## 8. Stage 4 (2026-12-24): checking the PDFs, and the website
+
+**The one idea:** Python works out the clusters and saves them in one small table. The website only shows them.
+
+| Decision | Why |
+|---|---|
+| **`clusters` table rebuilt in one transaction** | Visitors see the old list or the new one, never half of each. |
+| **Pages saved for an hour (`revalidate = 3600`)** | The data changes once a day. A saved page is fast and barely touches the database. |
+| **`server-only` in `clusters.ts`** | The build fails if browser code ever imports the database file. |
+| **Animation in CSS** | Scripts only name a state (`clipped`, `open`). CSS does the moving, so there is no animation library. |
+| **`prefers-reduced-motion`** | People who asked for less movement get the finished picture. |
+| **Compare before and after when changing the PDF reader** | A price fix turned N350.70 into N35,070. The comparison caught it; the tests hadn't. |
+
+## 9. The redesign (2026-12-26): the skyline and the folder
+
+**The one idea:** the home page is one picture of all the data. Each stripe is one insider, each bar is one week.
+
+| Decision | Why |
+|---|---|
+| **Empty weeks are kept (`toWeeks`)** | Skipping them would squeeze time and make quiet periods look busy. |
+| **The bars are memoised (`memo`)** | Dragging changes the week many times a second. Only the white bar needs to move. |
+| **A real `<input type="range">` lies over the chart** | Keyboard, touch and screen readers work without extra code. |
+| **The week is saved in the address (`?week=2023-03-13`)** | You can share it, and Back returns to it. It saves 250 ms after you stop, because browsers limit how often an address may change. |
+| **The company list lives in `[market]/layout.tsx`** | A layout stays put while the page inside it changes, so the list keeps its place. |
+| **Sheets sit in a normal grid and gather with one `transform`** | Each sheet only knows how far it is from the middle. Moving with `transform` doesn't re-lay the page. |
+
+**Read in this order:** `web/src/lib/weeks.ts` → `web/src/components/skyline.tsx` → `web/src/components/reports.tsx` (`toMiddle`) → the Folder part of `globals.css`.
+
+**Mission (motion, 10 minutes):** in `globals.css`, find `.sheet { transition: transform 600ms`. Add `transition-delay: calc(var(--x) * 60ms + 120ms);` on the next line inside the braces, then press "Clip them together" on any company. The sheets now leave one after another. Which feels better, and why? Keep the one you prefer.
+
+## 10. Staying up to date (2026-12-26): `insider/update.py`
+
+**The one idea:** ask often, work rarely. Checking costs a few small requests. The expensive part runs only when something is new.
+
+| Decision | Why |
+|---|---|
+| **Look back 4 extra days** | If one download failed yesterday, today's run still finds it. Filings we already have are skipped. |
+| **Compare with the last publish, not with "did I fetch anything?"** | If the Mac sleeps after fetching but before publishing, the next run still finishes the job. |
+| **`pg_try_advisory_lock`** | A lock in the database, so a second copy leaves at once instead of fighting the first. |
+| **Each source has its own `try`** | If the SEC is down, Nigeria still updates. |
+
+**Question to answer aloud:** why would `if new_filings: publish()` be a bug? (Hint: what if the power goes out between the two steps?)
+
+## 11. Reading scans with AI (2026-12-26): `insider/scan.py`
+
+**The one idea:** the AI reads, the code decides. The model is never asked "is this right?"
+
+| Decision | Why |
+|---|---|
+| **Numbers must be printed in two places** | A misread 7 looks exactly like a real 1. Misreading it the same way twice is much less likely. |
+| **Spelling correction is off** | It would turn Nigerian names into English words. |
+| **Known-answer test** | We took notices we could already read, spoiled them to look like bad scans, and compared the answers. |
+| **Look at real scans too** | The known-answer test missed a misread date ("29th" became "2gth", then "2"). Looking at real pages caught it. |
+
+## 12. The backtest (2026-12-26): `insider/backtest.py`
+
+**The one idea:** decide what counts as winning before you look.
+
+| Decision | Why |
+|---|---|
+| **Start when the filing is public** | On the trade date, nobody outside could have known. |
+| **Compare with companies of the same size** | A stock that rises 5% while similar ones rise 5% told you nothing. |
+| **Keep dead companies** | Drop them and every strategy looks better than it was. |
+| **Redraw whole months, not single clusters** | Clusters bunch together, so 809 clusters are not 809 separate pieces of evidence. |
+
+**Mission (15 minutes):** in `tests/test_backtest.py`, write `test_a_stock_under_a_dollar_is_left_out`. Copy the shape of the test above
+it, give company 999 a price of 0.50 for all 300 days, and check that `used` is False. Run `uv run pytest tests/test_backtest.py`.
+Hint: the result also has a `why` column.
+
+## 13. Going online (2026-12-26): `insider/send.py` and `DEPLOY.md`
+
+**The one idea:** the public site gets as little as possible. One table, two countries, and a login that can't change anything.
+
+| Decision | Why |
+|---|---|
+| **A read-only login for the website** | If the website's password ever leaks, nobody can change or delete the data with it. |
+| **An empty list is never sent** | An empty list means something broke at home. The live site should keep the last good one. |
+| **Tabs come from the data** | Leave Nigeria out of the online table and its tab, pages and text disappear. No second version of the code. |
+| **Tests run on a clean Linux machine at every push** | "It works on my Mac" is not proof. |
+
+**Question to answer aloud:** if someone stole the website's database password, what could they do, and what couldn't they?

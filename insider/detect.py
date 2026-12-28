@@ -33,14 +33,8 @@ def main() -> None:
     with db.connect() as conn:
         buys = db.open_market_buys(conn, since_date(args.lookback), args.market)
         market = config.MARKETS[args.market]
-        try:
-            clusters = find_clusters(buys, min_value=market["small"])
-            clusters = clusters[~clusters["likely_offering"].astype(bool)]
-        except NotImplementedError:
-            raise SystemExit(
-                f"{len(buys)} buys stored, but cluster_windows (your piece) is not written yet.\n"
-                "Write it in insider/clusters.py until `uv run pytest tests/test_clusters.py` passes."
-            )
+        clusters = find_clusters(buys, min_value=market["small"])
+        clusters = clusters[~clusters["likely_offering"].astype(bool)]
         db.save_alerts(conn, clusters)
 
         fresh = db.read_df(conn, "SELECT * FROM alerts WHERE NOT notified ORDER BY total_value DESC")

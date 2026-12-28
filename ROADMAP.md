@@ -10,11 +10,11 @@ Nigeria only publishes PDFs, so I wrote a reader that checks its own work and re
 |---|---|---|---|
 | 1 | US pipeline and dashboard | Done 2026-12-13 | Python, APIs, Postgres |
 | 2 | History, Nigeria, Canada (partial), noise filters | Done 2026-12-22 | Messy data, testing, judgement |
-| 3 | **`cluster_windows` (Osama's piece)** | 6 of 6 tests pass | You can write the core rule yourself |
-| 4 | Public website: Next.js + TypeScript + Tailwind on the same Postgres | Live URL, works on a phone | Full-stack, UI/UX |
-| 5 | Deploy: hosted Postgres, a daily scheduled ingest, tests on every push | Runs a week untouched | Cloud, CI/CD |
-| 6 | Honest backtest | A write-up with the result, good or bad | Statistics, integrity |
-| 7 | AI: read the scanned Nigerian PDFs, checked by the same add-up rule | Review list shrinks, with a measured accuracy | Applied AI with guardrails |
+| 3 | **`cluster_windows`** (2026-12-24) | Done: 6 of 6 tests pass. Osama can explain it without notes | You understand the core rule |
+| 4 | Public website: Next.js + TypeScript + Tailwind (`web/`) | Redesigned as the skyline and the folder, runs locally (2026-12-26). Next: show it to 3 people, fix what confuses them | Full-stack, motion, UI/UX |
+| 5 | Deploy: hosted Postgres holding only the `clusters` table (about 2 MB), `insider.update` on a schedule (works locally, hourly, since 2026-12-26), tests on every push | Ready 2026-12-26: follow `DEPLOY.md`. Done when it runs a week untouched | Cloud, CI/CD |
+| 6 | Honest backtest | Done 2026-12-26: not proven (`BACKTEST.md`) | Statistics, integrity |
+| 7 | AI: read the scanned Nigerian PDFs, checked by the same add-up rule | Done 2026-12-26: 264 of 469 scans read, accuracy in the README | Applied AI with guardrails |
 | 8 | Case study, demo video, resume bullets | Posted | Communication |
 
 **Apply for jobs from stage 5 onward.** Don't wait for stage 8.
@@ -27,10 +27,21 @@ Email or Telegram alerts, insider scoring, Form 144, 13D/13G, per-company pages 
 - Include companies that were later delisted, or the results will look better than they were.
 - Compare with similar-sized companies, not the S&P 500.
 - Subtract trading costs.
-- Needs a price source for each market. Not chosen yet.
+- **Price source (US and Canada):** the SEC's free fails-to-deliver files. They carry a closing price for thousands of stocks a day, including companies that later died. Not every stock appears every day.
+- **Nigeria is left out:** 21 clusters is too few to prove anything, and there is no free price history that keeps dead companies.
+
+Written on 2026-12-26, **before** seeing any result, so the test can't be adjusted to flatter the answer:
+- **Main question:** six months after the third insider's purchase becomes public, has the stock beaten the average company of the same size over the same days?
+- **Buy** at the first price at least one trading day after that filing. **Sell** 182 days later. Also shown: 30, 91 and 365 days.
+- **Same size:** one of ten groups by market value (price times shares outstanding).
+- **Left out:** stocks under $1. **Cost:** 1% for buying and selling together (an estimate).
+- A single stock's return is capped at +300% on both sides, so one freak can't decide the answer.
+- If a company stops trading, its last known price counts as the sale.
+- **Certainty:** redraw whole months at random 5,000 times and take the middle 95%. If that range includes zero, the answer is "not proven".
+- **Second question:** do clusters beat a lone insider buying? That is the real claim of this project.
 
 ## Open questions
-- **NGX terms:** the notices are public, but check NGX's terms before charging for anything built on them.
+- **NGX terms (read 2026-12-26):** no automated collection and no republishing without written permission. Nigeria is kept off the public site.
 - **Canada in full:** needs the paid TMX feed, which bans redistribution. Not worth it for a portfolio project.
 - **First HoldCo, Oct to Nov 2026:** 13 insiders all paid exactly N90. Find out whether that was an arranged deal.
 - **Related companies:** one Nigerian director buying through two firms currently counts as two insiders.

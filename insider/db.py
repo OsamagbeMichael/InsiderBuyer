@@ -15,12 +15,12 @@ def connect() -> psycopg.Connection:
 
 
 def init_schema(conn) -> None:
-    """Apply schema.sql, but only when the file has changed since the last time.
+    """Apply the files in db/, but only when one has changed since the last time.
 
     Why: ALTER TABLE locks whole tables. Two ingests starting together once deadlocked here.
     The advisory lock lets one in at a time, and the stored hash lets the rest skip the work.
     """
-    sql = (config.ROOT / "db" / "schema.sql").read_text()
+    sql = (config.ROOT / "db" / "schema.sql").read_text() + (config.ROOT / "db" / "clusters.sql").read_text()
     version = hashlib.sha256(sql.encode()).hexdigest()
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(4242)")   # any fixed number; released at the end
@@ -69,19 +69,41 @@ MARKET_WHERE = {
 }
 
 
+def scans(conn) -> set[str]:
+    """Every scanned Nigerian notice, read or still waiting."""
+    return {r[0] for r in conn.execute(
+        "SELECT accession FROM filings WHERE market = 'NG' AND (note LIKE 'scan%' OR note = 'read from a scan')")}
+
+
+def insider_names(conn, issuer_cik: str) -> list[str]:
+    return [r[0] for r in conn.execute("SELECT DISTINCT insider_name FROM trades WHERE issuer_cik = %s", (issuer_cik,))]
+
+
 def open_market_buys(conn, since: str, market: str = "US") -> pd.DataFrame:
     """Open-market purchases (code P) by officers or directors, traded on or after `since`.
 
     Trades made under a 10b5-1 plan are left out: they were scheduled months earlier.
+    So are impossible US prices: some filers type the TOTAL paid in the price-per-share box, which
+    turned a $25,000 buy into $108 million. The test is over $1,000 AND over 20x the company's usual
+    (median) price, so genuinely expensive shares like NVR stay in.
     """
     sql = f"""
+        WITH usual AS (
+            SELECT issuer_cik, percentile_cont(0.5) WITHIN GROUP (ORDER BY price) AS price
+            FROM trades WHERE price > 0
+              AND issuer_cik IN (SELECT issuer_cik FROM trades WHERE market = 'US' AND code = 'P' AND price > 1000)
+            GROUP BY issuer_cik
+        )
         SELECT t.issuer_cik, t.ticker, t.company, t.insider_cik, t.insider_name, t.title, t.trade_date,
                t.shares, t.price, (t.shares * t.price) AS value, t.currency, t.filed_on, t.accession, f.url
         FROM trades t
         JOIN filings f USING (accession)
         LEFT JOIN issuers i ON i.issuer_cik = t.issuer_cik
+        LEFT JOIN usual u ON u.issuer_cik = t.issuer_cik
         WHERE t.code = 'P' AND (t.is_officer OR t.is_director) AND t.trade_date >= %s AND t.price > 0
-          AND t.planned IS NOT TRUE AND {MARKET_WHERE[market]}
+          AND t.planned IS NOT TRUE
+          AND NOT (t.market = 'US' AND t.price > 1000 AND t.price > 20 * u.price)
+          AND {MARKET_WHERE[market]}
         ORDER BY t.issuer_cik, t.trade_date
     """
     with conn.cursor() as cur:
@@ -160,6 +182,29 @@ def issuers_to_look_up(conn, since: str) -> list[str]:
 def save_issuer(conn, cik: str, name: str, country: str | None) -> None:
     conn.execute("INSERT INTO issuers VALUES (%s, %s, %s) ON CONFLICT (issuer_cik) DO UPDATE "
                  "SET name = EXCLUDED.name, country = EXCLUDED.country", (cik, name, country))
+
+
+def trade_count(conn) -> int:
+    return conn.execute("SELECT count(*) FROM trades").fetchone()[0]
+
+
+def published_trade_count(conn) -> int | None:
+    """How many trades existed when the website's list was last rebuilt."""
+    row = conn.execute("SELECT trades FROM published ORDER BY at DESC LIMIT 1").fetchone()
+    return row[0] if row else None
+
+
+def latest_list_was_sent(conn) -> bool:
+    row = conn.execute("SELECT sent IS NOT NULL FROM published ORDER BY at DESC LIMIT 1").fetchone()
+    return bool(row and row[0])
+
+
+def mark_sent(conn) -> None:
+    conn.execute("UPDATE published SET sent = now() WHERE at = (SELECT max(at) FROM published)")
+
+
+def last_filed(conn, market: str):
+    return conn.execute("SELECT max(filed_on) FROM filings WHERE market = %s", (market,)).fetchone()[0]
 
 
 def read_df(conn, sql: str, params=()) -> pd.DataFrame:
