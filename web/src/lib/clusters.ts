@@ -28,7 +28,7 @@ const sql = (store.sql ??= postgres(process.env.DATABASE_URL!, { max: 5, idle_ti
 const columns = sql`slug, market, ticker, company, window_start::text AS start, window_end::text AS "end",
   n_insiders AS people, total_value::float8 AS total, currency, same_price AS "samePrice", buys`;
 
-/** The countries in this database, in tab order. Online, Nigeria is missing until the exchange agrees. */
+/** The countries in this database, in tab order. */
 export const markets = cache(async (): Promise<Market[]> => {
   const found = new Set((await sql<{ market: Market }[]>`SELECT DISTINCT market FROM clusters`).map((row) => row.market));
   return (Object.keys(MARKETS) as Market[]).filter((key) => found.has(key));

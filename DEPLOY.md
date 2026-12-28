@@ -1,10 +1,10 @@
 # Putting the site online
 
-**Cost:** $0. Checked 2026-12-26: Neon's free plan has 1 GB of storage and our table is about 4 MB. Vercel's Hobby plan is free, but only for
+**Cost:** $0. Checked 2026-12-26: Neon's free plan has 1 GB of storage and our database is 10 MB (measured 2026-12-28). Vercel's Hobby plan is free, but only for
 personal, non-commercial use. If this ever earns money, it needs a paid plan or another host.
 
 ```
-Your Mac: all filings, all countries  ──►  Neon: two tables, US and Canada ──►  Vercel: the website
+Your Mac: all filings, all countries  ──►  Neon: two tables, 3 countries ──►  Vercel: the website
           (insider.send, owner login)                      (site_reader login, can only read)
 ```
 
@@ -45,7 +45,7 @@ then `DROP OWNED BY site_reader;`, then `DROP ROLE site_reader;`.
 
 ```
 ONLINE_DATABASE_URL="postgresql://...the owner string from Neon..."
-ONLINE_MARKETS="US,CA"
+ONLINE_MARKETS="US,CA,NG"
 ```
 
 Then run:
@@ -58,10 +58,10 @@ uv run --env-file .env python -m insider.send
 |---|---|
 | `uv run` | Runs Python with this project's packages |
 | `--env-file .env` | Loads your settings, including the address above |
-| `python -m insider.send` | Creates the `clusters` and `companies` tables on Neon if missing, empties them, and fills them with your US and Canadian rows |
+| `python -m insider.send` | Creates the `clusters` and `companies` tables on Neon if missing, empties them, and fills them with the countries in `ONLINE_MARKETS` |
 
 It only replaces those two online tables. Nothing on your Mac is deleted. If it fails halfway, the online tables stay as they were.
-**You should see:** `Sent 1390 clusters: US, CA` (the number on 2026-12-26).
+**You should see:** `Sent 1414 clusters: US, CA, NG` (the number on 2026-12-28).
 
 ## 5. Put the website online
 **First:** sign in at vercel.com with GitHub. In your password manager, copy the Neon string from step 4 and change two parts: the name before the
@@ -75,8 +75,8 @@ first `:` becomes `site_reader`, and the password after it becomes the one from 
 **You should see:** a finished build and a `.vercel.app` address.
 
 ## 6. Check it
-- The home page shows the skyline. The tabs say **United States** and **Canada** only.
-- `/nigeria` says the page isn't found.
+- The home page shows the skyline. The tabs say **United States**, **Canada** and **Nigeria**.
+- `/nigeria` lists Nigerian companies, and a notice link opens the exchange's document.
 - Open one company and click **Filing**. It opens on sec.gov.
 
 ## Keeping it fresh
@@ -85,7 +85,7 @@ simply stays as it was at the last update.
 
 **To take the site down:** delete the project in Vercel. Your Mac and Neon keep everything.
 
-## Why Nigeria isn't online
+## Nigeria: on or off
 Read on 2026-12-26: [the exchange's terms](https://ngxgroup.com/terms-and-conditions/) forbid collecting data from its site automatically, and
 republishing, aggregating or displaying its content, without written permission. Whether they cover every public notice is a question for a lawyer.
-Until the exchange says yes in writing, Nigeria stays on this Mac. If it does, set `ONLINE_MARKETS="US,CA,NG"` and run step 4's command again.
+Since 2026-12-28 Nigeria is included online. To take it off, set `ONLINE_MARKETS="US,CA"` and run step 4's command again. Its tab and pages disappear within about an hour.

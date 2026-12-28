@@ -97,7 +97,7 @@ Next.js, TypeScript and Tailwind in `web/`. It reads two tables: `clusters`, whi
 `companies`, which `insider.companies` fills. Each company is checked again once a week. Python owns the
 rule and the website only displays the result, so the rule is never written twice. The look is described in `web/DESIGN.md`.
 
-To put it online, follow [DEPLOY.md](DEPLOY.md). Nigeria is left out online: the exchange's terms need written permission first.
+To put it online, follow [DEPLOY.md](DEPLOY.md). `ONLINE_MARKETS` in `.env` picks the countries shown.
 
 ## What each market covers, and what it doesn't
 

@@ -55,7 +55,7 @@ Written on 2026-12-26, **before** seeing any result, so the test can't be adjust
 - **Second question:** do clusters beat a lone insider buying? That is the real claim of this project.
 
 ## Open questions
-- **NGX terms (read 2026-12-26):** no automated collection and no republishing without written permission. Nigeria is kept off the public site.
+- **NGX terms (read 2026-12-26):** no automated collection and no republishing without written permission. `ONLINE_MARKETS` turns Nigeria on or off online.
 - **Canada in full:** needs the paid TMX feed, which bans redistribution. Not worth it for a portfolio project.
 - **First HoldCo, Oct to Nov 2026:** 13 insiders all paid exactly N90. Find out whether that was an arranged deal.
 - **Related companies:** one Nigerian director buying through two firms currently counts as two insiders.
