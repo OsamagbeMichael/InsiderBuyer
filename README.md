@@ -1,28 +1,43 @@
-# Insider cluster buys
+# Insider clusters
 
-**Markets:** United States · Nigeria · Canada (partial, see below)
+**Live site: https://insiderbuyer-web.vercel.app**
 
-Alerts you when several executives or directors of one company buy their own stock on the open market at about the same time.
+Finds companies where several directors or executives bought their own company's shares in the same week.
 
-One insider buying can mean anything. Three or more buying with their own money in the same week is rarer, and it's worth a look. This tool finds those weeks.
+One insider buying can mean anything. Three or more buying with their own money within seven days is rarer, and worth a look.
 
-**Stack:** Python 3.12 · SEC EDGAR (daily index + Form 4 XML) · pandas · PostgreSQL 17 (Docker) · Streamlit · pytest
+**Markets:** United States · Nigeria · Canada (partial, see below), from January 2023
 
-It finds things to research. It is not advice to trade. I tested whether clusters predict returns, and the answer is
+**What the site shows for each company**
+- Who bought, when, how much and at what price, with a link to every official filing
+- Who sold around the same time
+- For US-listed companies, when the data is good enough: how far the price had fallen, sales, profit, cash and debts, how long the
+  cash could last, and the risk section of its annual report
+
+It finds things to research. It is not advice to trade. The project tests whether clusters predict returns, and the answer is
 **not proven**: see [BACKTEST.md](BACKTEST.md).
+
+**Stack**
+- **Data:** Python 3.12, pandas, PostgreSQL 17 in Docker, Apple Vision for scanned PDFs
+- **Website:** Next.js 16, TypeScript, Tailwind CSS, Neon (PostgreSQL) and Vercel
+- **Checks:** pytest, Vitest and GitHub Actions
+- **Private dashboard:** Streamlit
 
 ## How data flows
 
 ```
-EDGAR daily index ──► edgar.py ──► form4.py ──► db.py ──► Postgres (filings, trades)
-  (list of Form 4s)   (download,    (XML → rows)                     │
-                       cache, 8/s)                                   ▼
-                                    clusters.py ◄── open-market buys (code P, officers/directors)
-                                         │
-                        ┌────────────────┴───────────────┐
-                        ▼                                ▼
-                 detect.py → alerts table         app.py (Streamlit)
-                 + macOS notification             tune the rules live
+SEC filings (US, Canada)  ─┐
+                           ├─►  Python  ──►  PostgreSQL on this computer  ──►  find the clusters
+Nigerian notices (PDFs)   ─┘   (read and       (every filing and trade)              │
+                                check)                                               │
+                              ┌───────────────────────────┬──────────────────────────┤
+                              ▼                           ▼                          ▼
+                    detect.py: a new-cluster     app.py: private           publish.py, companies.py,
+                    alert on this computer       dashboard                 send.py: two finished tables
+                                                                                     │
+                                                                                     ▼
+                                                                      Neon ──► website on Vercel
+                                                                      (the site's login can only read)
 ```
 
 | File | Job |
@@ -30,11 +45,11 @@ EDGAR daily index ──► edgar.py ──► form4.py ──► db.py ──�
 | `insider/config.py` | Every setting: rate limit, window days, min insiders, min $ |
 | `insider/edgar.py` | Lists a day's Form 4s and downloads each, with the SEC User-Agent and rate limit, cached to `data/cache/` |
 | `insider/form4.py` | One filing's XML → one dict per transaction |
-| `insider/db.py` | All SQL. Nothing else talks to Postgres |
+| `insider/db.py` | Nearly all the SQL on the Python side |
 | `insider/clusters.py` | The cluster rule. `cluster_windows` finds the groups, `find_clusters` adds names and totals |
 | `insider/ingest.py` | CLI: fetch the last N days into Postgres |
 | `insider/detect.py` | CLI: find clusters, save them, alert once each |
-| `app.py` | Dashboard |
+| `app.py` | Private dashboard |
 | `insider/bulk.py` | CLI: load years of US history from the SEC's quarterly files |
 | `insider/ngx.py` | Reads one Nigerian insider notice (a PDF) into a trade, or says why it can't |
 | `insider/ingest_ngx.py` | CLI: list, download and store Nigerian notices |
@@ -44,7 +59,7 @@ EDGAR daily index ──► edgar.py ──► form4.py ──► db.py ──�
 | `insider/publish.py` | CLI: rebuild the `clusters` table the website reads |
 | `insider/facts.py` | Facts about one cluster: buyers' roles, who sold, how far the price had fallen |
 | `insider/companies.py` | CLI: each company's sales, profit, cash and debts, and its list of risks, from its SEC reports |
-| `insider/send.py` | CLI: copy the clusters and companies to the online database. US and Canada only |
+| `insider/send.py` | CLI: copy the clusters and companies to the online database, for the countries in `ONLINE_MARKETS` |
 | `insider/update.py` | CLI: the one to run. Checks every source, stores what is new, rebuilds only if something changed |
 | `web/` | The public website |
 | `insider/issuers.py` | CLI: find each company's home country, for the Canada view |
@@ -78,12 +93,12 @@ The first ingest of 30 days takes roughly 25 minutes (an estimate: about 600 fil
 uv run --env-file .env python -m insider.update
 ```
 
-I found no way to be notified by either source, so this asks each one "anything new?" and stops there if not. That makes it cheap to
-run every hour. The SEC publishes its full list of filings once each business night, so US data moves at most once a day. Nigerian
-notices are picked up within the hour. An advisory lock stops two copies running at once, one failing source doesn't
+Neither source was found to offer a way to be notified, so this asks each one "anything new?" and stops there if not. That makes it cheap to
+run every hour, but nothing runs it on its own: the live site is as fresh as the last update. The SEC publishes its full list of filings once each business night, so US data moves at most once a day. Nigerian
+notices can arrive at any time. An advisory lock stops two copies running at once, one failing source doesn't
 hold back the other, and an update cut off before publishing is finished by the next one.
 
-### The public website
+### The website on your own computer
 
 ```bash
 cd web
@@ -94,10 +109,10 @@ npm test
 ```
 
 Next.js, TypeScript and Tailwind in `web/`. It reads two tables: `clusters`, which `insider.publish` rebuilds, and
-`companies`, which `insider.companies` fills. Each company is checked again once a week. Python owns the
+`companies`, which `insider.companies` fills. An update checks a company again if its last check is over a week old. Python owns the
 rule and the website only displays the result, so the rule is never written twice. The look is described in `web/DESIGN.md`.
 
-To put it online, follow [DEPLOY.md](DEPLOY.md). `ONLINE_MARKETS` in `.env` picks the countries shown.
+To put your own copy online, follow [DEPLOY.md](DEPLOY.md). `ONLINE_MARKETS` in `.env` picks the countries shown.
 
 ## What each market covers, and what it doesn't
 
@@ -116,18 +131,18 @@ assistants, relatives and companies owned by an insider don't (`roles` in `insid
 ### Reading scanned notices
 469 notices are pictures with no text. Apple's Vision model, which runs on the Mac for free, turns each one into words. The code then
 rebuilds the table and applies the usual rules plus one more: the share count and price must each be printed in two places and agree.
-264 of the 469 now pass. The other 205 stay in review.
+On 2026-12-26, 264 of the 469 passed and 205 stayed in review. Passed notices that repeat one already stored are not counted twice.
 
 **Scan accuracy (checked 2026-12-26):** 200 notices with known answers were made to look like bad scans and read
 again. 153 were accepted. Shares, price, date and buy/sell were right in all 153, and 2 names were one letter off. An earlier version
 let one wrong price through (3.96 read as 3.9), so a single price must now match exactly.
-I also compared 36 real scans with the page by eye. The first 18 showed two mistakes (a misread date, and a sale marked as a share
-award). Both were fixed, and the next 18 showed none, though some pages were cut off in that check. All 14 scans behind the three new
-clusters were compared in full and match. The layout rules were tuned on some of the same notices, so expect new layouts to do worse.
+A further 36 real scans were compared with the page by eye. The first 18 showed two mistakes (a misread date, and a sale marked as a share
+award). Both were fixed, and the next 18 showed none, though some pages were cut off in that check. All 14 scans behind the three clusters
+that scans added were compared in full and match. The layout rules were tuned on some of the same notices, so expect new layouts to do worse.
 On a computer that isn't a Mac, scans go to review.
 
 Two rules keep the signal honest: trades under a pre-arranged 10b5-1 plan are left out, and "clusters" where
-everyone paid one identical price on one day are treated as share sales and hidden by default.
+everyone paid one identical price on one day are treated as the company selling new shares. The website leaves them out, and the dashboard hides them by default.
 
 ## Form 4 transaction codes worth knowing
 
