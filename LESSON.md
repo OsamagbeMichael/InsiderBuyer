@@ -202,3 +202,30 @@ Hint: the result also has a `why` column.
 2. Make the answer change when cash lasts under 12 months. Write the test first.
 
 **Question to answer aloud:** why does "last 12 months" need three numbers (last year + this year so far - the same months last year)?
+
+## 15. More facts and a watchlist (2026-12-29): `insider/news.py`, `insider/value.py`, `web/src/lib/saved.ts`
+
+**The one idea:** more facts is not more proof. Each one helps you ask a better question, and none has been tested as a signal.
+
+| Decision | Why |
+|---|---|
+| **A habit is the same month, two years running** | Nine directors of Simon Property buy every June. That is a routine, not nine opinions. |
+| **Every number has something beside it** | "Up 28%" means little until you know the middle company fell 7%. |
+| **Median, not average** | One company priced at 5,000 times its profit would drag the average up for everyone. |
+| **Short interest is a link** | FINRA's terms forbid copying it. Reading the terms came before writing the code. |
+| **The watchlist lives in the browser** | No accounts, no passwords, no personal data to protect. |
+| **The page reads new columns through `to_jsonb`** | If the website goes live before the database has them, it shows fewer answers instead of crashing. |
+
+**Bugs only real data showed**
+1. The price files arrive weeks late, so every new cluster had no price change. Now the year ends at the newest price, and the page says which day.
+2. One company's only plain share count was four years old. Now a count older than the report is refused.
+3. Some businesses are mostly owned by outsiders directly, so price times shares covers only a part. Those show no valuation.
+4. Six companies were skipped because a share count had no start date.
+5. Emerson appeared to own 100% of itself. The filing was real, but it was about AspenTech. A sweep of every sentence for all 1,414 clusters found it; eight random samples had not.
+
+**Missions**
+1. In `web/src/lib/saved.ts`, delete the body of `add` and write it again from its test: `cd web && npx vitest run saved`. Hint: spread, `filter`, `slice`.
+2. In `insider/value.py`, delete the body of `typical` and write it again: `uv run pytest tests/test_value.py -k typical`.
+3. Change a habit to three years. Write the test first, then see how many habit buyers are left.
+
+**Question to answer aloud:** why must the website ignore an investor whose newest filing says 3%, when an older one says 9.9%?

@@ -21,6 +21,10 @@ ALTER TABLE clusters ADD COLUMN IF NOT EXISTS issuer_cik text;    -- finds the c
 ALTER TABLE clusters ADD COLUMN IF NOT EXISTS sales jsonb;        -- who sold within 30 days. NULL = we can't tell
 ALTER TABLE clusters ADD COLUMN IF NOT EXISTS fall jsonb;         -- {high, on, paid, below}. NULL = not enough prices
 
+-- ── More signals (added 2026-12-29) ─────────────────────────────────────────────
+ALTER TABLE clusters ADD COLUMN IF NOT EXISTS habit jsonb;        -- {habit, first, again}: how many buyers of each kind. NULL = too little history
+ALTER TABLE clusters ADD COLUMN IF NOT EXISTS run_up jsonb;       -- {change, usual, to}: the price over the year to that day. NULL = not enough prices
+
 -- One row per company in the list above, from its own SEC reports. Filled by `python -m insider.companies`.
 CREATE TABLE IF NOT EXISTS companies (
     issuer_cik  text PRIMARY KEY,
@@ -28,3 +32,6 @@ CREATE TABLE IF NOT EXISTS companies (
     report      jsonb,                     -- latest annual report: {form, filed, url, risks}
     checked_at  timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS news jsonb;        -- {since, items: [{kind, date, url}]}. NULL = files no announcements
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS owners jsonb;      -- [{filer, name, percent, filed, url}] from Schedules 13D and 13G
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS value jsonb;       -- price against profit, sales and book value, from `python -m insider.value`

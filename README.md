@@ -11,8 +11,13 @@ One insider buying can mean anything. Three or more buying with their own money 
 **What the site shows for each company**
 - Who bought, when, how much and at what price, with a link to every official filing
 - Who sold around the same time
-- For US-listed companies, when the data is good enough: how far the price had fallen, sales, profit, cash and debts, how long the
-  cash could last, and the risk section of its annual report
+- Which buyers do this every year, so a routine isn't mistaken for a signal
+- For US-listed companies, when the data is good enough: what the price had done, whether it looks cheap or expensive, sales, profit,
+  cash and debts, how reliably it makes money, how long the cash could last, recent announcements, investors who own 5% or more, and
+  the risk section of its annual report
+- A watchlist kept in the visitor's own browser, with no account
+
+Short interest is a link, not a number: FINRA's terms don't allow copying it.
 
 It finds things to research. It is not advice to trade. The project tests whether clusters predict returns, and the answer is
 **not proven**: see [BACKTEST.md](BACKTEST.md).
@@ -57,8 +62,10 @@ Nigerian notices (PDFs)   ─┘   (read and       (every filing and trade)     
 | `insider/prices.py` | CLI: download free SEC price files and share counts |
 | `insider/backtest.py` | CLI: do clusters beat similar companies? |
 | `insider/publish.py` | CLI: rebuild the `clusters` table the website reads |
-| `insider/facts.py` | Facts about one cluster: buyers' roles, who sold, how far the price had fallen |
+| `insider/facts.py` | Facts about one cluster: buyers' roles, who buys every year, who sold, what the price had done |
 | `insider/companies.py` | CLI: each company's sales, profit, cash and debts, and its list of risks, from its SEC reports |
+| `insider/news.py` | What a company announced lately (8-K filings) and who owns 5% or more (Schedules 13D and 13G) |
+| `insider/value.py` | CLI: price against profit, sales and net worth, compared with the middle company in the list |
 | `insider/send.py` | CLI: copy the clusters and companies to the online database, for the countries in `ONLINE_MARKETS` |
 | `insider/update.py` | CLI: the one to run. Checks every source, stores what is new, rebuilds only if something changed |
 | `web/` | The public website |

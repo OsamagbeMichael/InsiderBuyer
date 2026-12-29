@@ -70,11 +70,12 @@ def test_the_total_beats_a_part_in_the_same_year():
 def test_a_banks_fees_are_not_its_sales_and_deposits_are_not_debts():
     bank = books(Assets=[on("2025-12-31", 900)], Liabilities=[on("2025-12-31", 800)], NetIncomeLoss=[flow("2025-01-01", "2025-12-31", 12)],
                  RevenueFromContractWithCustomerIncludingAssessedTax=[flow("2025-01-01", "2025-12-31", 3)])
-    assert figures(bank, "6022") == {"currency": "USD", "day": "2025-12-31", "year": "2025-12-31", "profit": 12}
+    assert figures(bank, "6022") == {
+        "currency": "USD", "day": "2025-12-31", "year": "2025-12-31", "profit": 12, "profit_12m": 12, "assets": 900, "lender": True}
 
 
 def test_a_missing_number_is_left_out_not_shown_as_zero():
-    assert figures(books(Assets=[on("2025-12-31", 900)]), "2834") == {"currency": "USD", "day": "2025-12-31"}
+    assert figures(books(Assets=[on("2025-12-31", 900)]), "2834") == {"currency": "USD", "day": "2025-12-31", "assets": 900}
     assert figures({"facts": {}}, None) is None
 
 
@@ -99,3 +100,35 @@ def test_newest_annual_report_skips_corrections_and_quarters():
         "form": ["10-Q", "10-K/A", "10-K", "10-K"], "filingDate": ["2026-11-01", "2026-04-01", "2026-03-01", "2025-03-01"],
         "accessionNumber": ["1", "2", "0001-26-3", "4"], "primaryDocument": ["q.htm", "a.htm", "k.htm", "old.htm"]}}}
     assert annual_report(about)["url"].endswith("/123/0001263/k.htm")
+
+
+def test_profit_and_sales_of_the_last_12_months():
+    f = figures(COMPANY, "2834")
+    assert "profit_12m" not in f   # the same nine months of last year are missing, so there is nothing to subtract
+    whole = books(Assets=[on("2025-12-31", 900)], StockholdersEquity=[on("2025-12-31", 500)],
+                  NetIncomeLoss=[flow("2025-01-01", "2025-12-31", 40)], Revenues=[flow("2025-01-01", "2025-12-31", 30)],
+                  RevenueFromContractWithCustomerExcludingAssessedTax=[flow("2025-01-01", "2025-12-31", 400)])
+    f = figures(whole, "2834")
+    assert (f["profit_12m"], f["sales_12m"], f["equity"]) == (40, 400, 500)
+
+
+def test_counts_profitable_years_without_a_gap():
+    years = [flow(f"{y}-01-01", f"{y}-12-31", v) for y, v in ((2025, 5), (2024, -1), (2023, 3), (2021, 9), (2020, 9))]
+    assert figures(books(Assets=[on("2025-12-31", 1)], NetIncomeLoss=years), None)["good_years"] == [2, 3]   # 2022 is missing
+    assert "good_years" not in figures(books(Assets=[on("2025-12-31", 1)], NetIncomeLoss=years[:2]), None)
+
+
+def test_reads_the_newest_share_count():
+    company = books(Assets=[on("2025-12-31", 1)])
+    company["facts"]["us-gaap"]["WeightedAverageNumberOfSharesOutstandingBasic"] = {"units": {"shares": [
+        flow("2025-01-01", "2025-12-31", 90), flow("2025-10-01", "2025-12-31", 98)]}}
+    assert "shares" not in figures(company, None)
+    company["facts"]["dei"] = {"EntityCommonStockSharesOutstanding": {"units": {"shares": [on("2025-02-01", 80), on("2026-02-01", 100)]}}}
+    f = figures(company, None)
+    assert (f["shares"], f["shares_day"], f["shares_average"]) == (100, "2026-02-01", 98)
+
+
+def test_a_business_mostly_owned_by_others_is_marked():
+    def owned(ours, theirs):
+        return figures(books(Assets=[on("2025-12-31", 900)], StockholdersEquity=[on("2025-12-31", ours)], MinorityInterest=[on("2025-12-31", theirs)]), None)
+    assert owned(100, 40)["outsiders"] is True and "outsiders" not in owned(100, 5)

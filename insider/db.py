@@ -232,15 +232,29 @@ def companies_to_check(conn, days: int) -> list[str]:
         (days,))]
 
 
-def company_report(conn, cik: str) -> dict | None:
-    row = conn.execute("SELECT report FROM companies WHERE issuer_cik = %s", (cik,)).fetchone()
-    return row[0] if row else None
+def company_known(conn, cik: str) -> tuple[dict | None, list | None]:
+    """The report and big owners we already have, so the same documents aren't downloaded again."""
+    return conn.execute("SELECT report, owners FROM companies WHERE issuer_cik = %s", (cik,)).fetchone() or (None, None)
 
 
-def save_company(conn, cik: str, figures: dict | None, report: dict | None) -> None:
-    conn.execute("INSERT INTO companies (issuer_cik, figures, report) VALUES (%s, %s, %s) ON CONFLICT (issuer_cik) DO UPDATE "
-                 "SET figures = EXCLUDED.figures, report = EXCLUDED.report, checked_at = now()",
-                 (cik, figures and Jsonb(figures), report and Jsonb(report)))
+def save_company(conn, cik: str, figures: dict | None, report: dict | None, news: dict | None, owners: list) -> None:
+    conn.execute("INSERT INTO companies (issuer_cik, figures, report, news, owners) VALUES (%s, %s, %s, %s, %s) ON CONFLICT (issuer_cik) "
+                 "DO UPDATE SET figures = EXCLUDED.figures, report = EXCLUDED.report, news = EXCLUDED.news, owners = EXCLUDED.owners, "
+                 "checked_at = now()", (cik, figures and Jsonb(figures), report and Jsonb(report), news and Jsonb(news), Jsonb(owners)))
+
+
+def company_figures(conn) -> list[tuple[str, dict | None, dict | None]]:
+    return conn.execute("SELECT issuer_cik, figures, report FROM companies").fetchall()
+
+
+def save_values(conn, values: dict[str, dict]) -> int:
+    """Returns how many changed. If any did, the online copy is out of date."""
+    with conn.transaction():
+        changed = sum(conn.execute("UPDATE companies SET value = %s WHERE issuer_cik = %s AND value IS DISTINCT FROM %s",
+                                   (Jsonb(v), cik, Jsonb(v))).rowcount for cik, v in values.items())
+        if changed:
+            mark_unsent(conn)
+    return changed
 
 
 def last_filed(conn, market: str):

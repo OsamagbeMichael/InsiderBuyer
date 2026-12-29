@@ -13,8 +13,8 @@ from psycopg.types.json import Jsonb
 from insider import config, db
 
 COLUMNS = ["slug", "market", "ticker", "company", "window_start", "window_end", "n_insiders", "total_value",
-           "currency", "same_price", "buys", "issuer_cik", "sales", "fall"]
-COMPANY_COLUMNS = ["issuer_cik", "figures", "report", "checked_at"]
+           "currency", "same_price", "buys", "issuer_cik", "sales", "fall", "habit", "run_up"]
+COMPANY_COLUMNS = ["issuer_cik", "figures", "report", "checked_at", "news", "owners", "value"]
 
 
 def fill(cur, table: str, columns: list[str], rows: list[tuple]) -> None:

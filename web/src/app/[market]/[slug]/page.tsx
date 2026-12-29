@@ -6,7 +6,7 @@ import { Checks } from "@/components/checks";
 import { Company } from "@/components/company";
 import { checks } from "@/lib/checks";
 import { bySlug } from "@/lib/clusters";
-import { companyName, marketFromPath, MARKETS, money, personName, shortDate } from "@/lib/format";
+import { companyName, marketFromPath, MARKETS, money, monthName, personName, shortDate } from "@/lib/format";
 
 export const revalidate = 3600;
 export const generateStaticParams = () => []; // build each page on its first visit, then keep it
@@ -37,7 +37,7 @@ export default async function Page({ params }: Props) {
       <Company cluster={c} heading="h1" />
 
       <h2 className="mt-10 text-2xl font-bold">What to check</h2>
-      <Checks checks={checks(c)} market={c.market} currency={c.currency} />
+      <Checks groups={checks(c)} />
 
       <h2 className="mt-10 text-2xl font-bold">Purchases</h2>
       <div className="mt-4 overflow-x-auto bg-paper px-5 py-2" tabIndex={0} role="region" aria-label="Purchases">
@@ -51,7 +51,7 @@ export default async function Page({ params }: Props) {
           <tbody>
             {c.buys.map((b, i) => (
               <tr key={i} className="border-t border-petrol/15 *:py-3">
-                <td className="pr-4 font-semibold">{personName(b.name, c.market)}</td>
+                <td className="pr-4 font-semibold">{personName(b.name, c.market)}{b.habit && c.buys.findIndex((other) => other.person === b.person) === i && <span className="block text-sm font-normal">Buys every {monthName(b.date)}</span>}</td>
                 <td className="pr-4 whitespace-nowrap">{shortDate(b.date)}</td>
                 <td className="pl-4 text-right">{Math.round(b.shares).toLocaleString("en")}</td>
                 <td className="pl-4 text-right">{money(b.price, c.currency, false)}</td>

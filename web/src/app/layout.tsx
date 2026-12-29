@@ -15,10 +15,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${schibsted.variable} ${courier.variable}`}>
       <body className="mx-auto flex min-h-dvh max-w-[96rem] flex-col px-4 font-sans sm:px-8 lg:px-12">
-        <header className="flex items-center justify-between gap-3 py-5 whitespace-nowrap">
+        <header className="flex flex-wrap items-center justify-between gap-x-3 py-5 whitespace-nowrap">
           <Link href="/" className="py-2 font-extrabold sm:text-lg">Insider Clusters</Link>
-          <nav className="flex gap-4 max-sm:text-sm sm:gap-8">
+          <nav className="flex gap-5 sm:gap-8">
             <Link href="/united-states" className="py-2 underline-offset-4 hover:underline">Companies</Link>
+            <Link href="/watchlist" className="py-2 underline-offset-4 hover:underline">Watchlist</Link>
             <Link href="/how-it-works" className="py-2 underline-offset-4 hover:underline">How it works</Link>
           </nav>
         </header>

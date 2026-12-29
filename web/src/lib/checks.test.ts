@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checks, health, priceFall, runway, whoBought, whoSold, type Figures, type Sale } from "./checks";
+import { checks, habits, health, price, priceFall, reliable, runUp, runway, whatHappened, whoBought, whoOwns, whoSold, type Checkable, type Figures, type Sale } from "./checks";
 import type { Buy } from "./format";
 
 const buy = (person: string, role: Buy["role"]): Buy => ({ person, name: person, title: null, role, date: "2026-01-02", shares: 1, price: 1, value: 1, url: "" });
@@ -66,9 +66,59 @@ describe("priceFall", () => {
   it("says when there was no real fall", () => expect(priceFall({ ...fall, below: 0.03 })).toContain("close to the highest price"));
 });
 
-it("leaves out every question it can't answer", () => {
-  const bare = { market: "US" as const, currency: "USD", buys: [buy("A", "ceo")], sales: null, fall: null, figures: null, report: null };
-  expect(checks(bare, today).map((c) => c.question)).toEqual(["Who bought?"]);
+describe("runUp", () => {
+  it("sets the change beside the middle company", () =>
+    expect(runUp({ change: 0.2752, usual: -0.0685, to: "2026-11-30" })).toBe("The price rose 28% in the year to Nov 30, 2026, while the middle US-listed company fell 7%."));
+  it("doesn't call a hair's breadth a rise", () => expect(runUp({ change: 0.004, usual: 0.1, to: "2026-11-30" })).toContain("The price barely moved"));
+});
+
+describe("habits", () => {
+  it("counts buyers, and says when it is everyone", () => {
+    expect(habits({ habit: 2, first: 1, again: 1 })).toBe(
+      "2 of the 4 buyers also bought in the same month in each of the two years before, so it may be routine for them. For 1 of the 4, it is the first purchase on record since January 2023.");
+    expect(habits({ habit: 0, first: 3, again: 0 })).toContain("For all 3, it is the first purchase");
+    expect(habits({ habit: 0, first: 0, again: 3 })).toBe("None of them had bought in the same month in both of the two years before.");
+  });
+});
+
+describe("price", () => {
+  const value = { price: 10, on: "2026-11-30", worth: 5e9, to_profit: 14.4, to_sales: 2.13, usual: { to_profit: 12, to_sales: 1.4 }, lender: false };
+  it("compares with profit when there is one", () =>
+    expect(price(value, { ...figures, profit_12m: 3e8 })).toBe(
+      "At $10.00 a share on Nov 30, 2026, the whole company was valued at $5B. That is 14 times its profit over the last 12 months. The middle company in our list is at 12 times."));
+  it("falls back to sales after a loss, and says why", () => {
+    const answer = price({ ...value, to_profit: undefined }, { ...figures, profit_12m: -1 });
+    expect(answer).toContain("2.1 times its sales");
+    expect(answer).toContain("It made a loss");
+  });
+  it("warns when a profit looks like a one-off", () => expect(price({ ...value, to_profit: 0.4 }, { ...figures, profit_12m: 9e9 })).toContain("one-off"));
+  it("doesn't call missing numbers a loss", () => expect(price({ ...value, to_profit: undefined }, figures)).toBeUndefined());
+  it("says nothing without a price", () => expect(price({ lender: false, earned: 3 }, figures)).toBeUndefined());
+});
+
+describe("reliable", () => {
+  it("counts good years and compares the return", () =>
+    expect(reliable({ ...figures, good_years: [4, 5] }, { lender: false, earned: 6.2, usual_earned: -3 })).toBe(
+      "It made a profit in 4 of its last 5 years. Over the last 12 months it earned $6.20 for every $100 of what it owns. The middle company in our list lost $3.00."));
+  it("says nothing when there is nothing", () => expect(reliable(figures, null)).toBeUndefined());
+});
+
+describe("whatHappened", () => {
+  const item = (kind: "results" | "accounts") => ({ kind, date: "2026-11-01", url: "" });
+  it("names each kind once, most serious first", () =>
+    expect(whatHappened({ since: "2026-09-30", items: [item("results"), item("results"), item("accounts")] })).toBe(
+      "Since Sep 30, 2026 it said some of its past accounts can’t be relied on and reported its results."));
+  it("says when it was quiet", () => expect(whatHappened({ since: "2026-09-30", items: [] })).toContain("nothing major"));
+});
+
+it("leaves out investors who sold down, and a stake in one class of shares", () => {
+  const owner = (name: string, percent: number) => ({ name, percent, filed: "2026-11-01", url: "" });
+  expect(whoOwns([owner("SMALL FUND LP", 5.36), owner("Gone", 0), owner("Family Class B", 99.99), owner("Big Fund", 11.24)])).toBe("We found 2 investors who reported owning 5% or more. The largest is Big Fund, with 11.2%.");
+});
+
+it("leaves out every question it can't answer, and every empty group", () => {
+  const bare: Checkable = { market: "US", currency: "USD", ticker: null, buys: [buy("A", "ceo")], sales: null, fall: null, figures: null, report: null, runUp: null, habit: null, news: null, owners: null, value: null };
+  expect(checks(bare, today).map((g) => [g.title, g.checks.map((c) => c.question)])).toEqual([["The insiders", ["Who bought?"]]]);
   const report = { form: "10-K", filed: "2026-03-01", url: "https://example.org#risks", risks: false };
-  expect(checks({ ...bare, report }, today)[1].answer).toContain("don’t have to list their risks");
+  expect(checks({ ...bare, report }, today)[1].checks[0].answer).toContain("don’t have to list their risks");
 });

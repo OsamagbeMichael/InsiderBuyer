@@ -11,8 +11,8 @@ Nigeria only publishes PDFs, so I wrote a reader that checks its own work and re
 | 1 | US pipeline and dashboard | Done 2026-12-13 | Python, APIs, Postgres |
 | 2 | History, Nigeria, Canada (partial), noise filters | Done 2026-12-22 | Messy data, testing, judgement |
 | 3 | **`cluster_windows`** (2026-12-24) | Done: 6 of 6 tests pass. Osama can explain it without notes | You understand the core rule |
-| 4 | Public website: Next.js + TypeScript + Tailwind (`web/`) | Redesigned as the skyline and the folder, runs locally (2026-12-26). Next: show it to 3 people, fix what confuses them | Full-stack, motion, UI/UX |
-| 5 | Deploy: hosted Postgres holding only the `clusters` table (about 2 MB), `insider.update` on a schedule (works locally, hourly, since 2026-12-26), tests on every push | Ready 2026-12-26: follow `DEPLOY.md`. Done when it runs a week untouched | Cloud, CI/CD |
+| 4 | Public website: Next.js + TypeScript + Tailwind (`web/`) | Live since 2026-12-28 at https://insiderbuyer-web.vercel.app. Next: show it to 3 people, fix what confuses them | Full-stack, motion, UI/UX |
+| 5 | Deploy: hosted Postgres holding only the `clusters` table (about 2 MB), `insider.update` on a schedule (works locally, hourly, since 2026-12-26), tests on every push | Online, tests run on every push. The hourly update is switched off for now, so it is updated by hand. Done when it runs a week untouched | Cloud, CI/CD |
 | 6 | Honest backtest | Done 2026-12-26: not proven (`BACKTEST.md`) | Statistics, integrity |
 | 7 | AI: read the scanned Nigerian PDFs, checked by the same add-up rule | Done 2026-12-26: 264 of 469 scans read, accuracy in the README | Applied AI with guardrails |
 | 8 | Case study, demo video, resume bullets | Posted | Communication |
@@ -33,8 +33,22 @@ Facts only, never a score or "buy this". Any signal that claims to predict price
 
 US and Canada get all six. Nigeria gets the first and third.
 
+## Built 2026-12-29: more facts and a watchlist
+Still facts only. None of these has been tested as a signal.
+
+| Added | How it is answered |
+|---|---|
+| Habit buyers | Bought here in the same month in each of the two years before |
+| Momentum | The price over the year before, beside the middle US-listed company |
+| Value | Price against profit, or against sales or net worth after a loss |
+| Quality | Profitable years out of five, and profit for every $100 of assets |
+| News and events | 8-K filings from the last 90 days, by their official item numbers |
+| Other investors | Owners of 5% or more, from Schedules 13D and 13G |
+| Short interest | **A link only.** FINRA's terms (read 2026-12-29) forbid copying, databases and republishing without written consent |
+| Watchlist | Saved in the visitor's browser. No accounts |
+
 ## Later, only if a real user asks
-Email or Telegram alerts, insider scoring, Form 144, 13D/13G, per-company pages for search traffic, a public API.
+Email or Telegram alerts, insider scoring, Form 144, per-company pages for search traffic, a public API.
 
 ## Backtest rules (stage 6)
 - Start the clock when the public could see the filing, not on the trade date.

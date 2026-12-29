@@ -11,7 +11,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
-from insider import db, edgar
+from insider import db, edgar, news, value
 
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{}.json"
 ABOUT_URL = "https://data.sec.gov/submissions/CIK{}.json"
@@ -34,6 +34,9 @@ SHORT = ["ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSal
 OWES = ["Liabilities"]
 CASH_FLOW = ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
              "CashFlowsFromUsedInOperatingActivities"]
+EQUITY = ["StockholdersEquity", "Equity"]
+SHARES_AVERAGE = ["WeightedAverageNumberOfSharesOutstandingBasic", "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
+                  "WeightedAverageNumberOfDilutedSharesOutstanding"]
 
 
 # ── Reading the numbers ───────────────────────────────────────────────────────────────────────────
@@ -48,6 +51,7 @@ class Books:
         totals = [(row["end"], unit) for unit, rows in self.labels.get("Assets", {}).items() for row in rows]
         # The newest balance sheet decides the date and the currency. Mercer, for one, switched from euros to dollars.
         self.day, self.currency = max(totals, default=(None, None))
+        self.front_page = company_facts.get("facts", {}).get("dei", {}).get("EntityCommonStockSharesOutstanding", {}).get("units", {}).get("shares", [])
 
     def rows(self, label: str) -> dict[tuple[str | None, str], float]:
         """(start, end) -> value. If a number was corrected later, the later filing wins."""
@@ -94,6 +98,38 @@ class Books:
                 return rows[full] + rows[so_far, self.day] - rows[then]
         return None
 
+    def shares(self) -> dict:
+        """The share count on the front page of the newest report, and the average count used for profit per share.
+        They should be close. If they aren't, insider/value.py doesn't trust the count."""
+        counts = [r for r in self.front_page if r["form"] in REPORTS and r["val"] > 0]
+        averages = [r for label in SHARES_AVERAGE for r in self.labels.get(label, {}).get("shares", []) if r["val"] > 0]
+        if not counts or not averages:
+            return {}
+        newest = max(counts, key=lambda r: (r["end"], r["filed"]))
+        # The newest period, and the shortest one ending then: a quarter's average is closer to today than a year's.
+        average = max(averages, key=lambda r: (r["end"], r.get("start", ""), r["filed"]))
+        return {"shares": newest["val"], "shares_day": newest["end"], "shares_average": average["val"]}
+
+    def outsiders(self) -> bool:
+        """True if other people own more than a tenth of the business directly, not through its shares. Its sales and
+        profit then cover more than the shares do, so price x shares can't be compared with them."""
+        theirs = sum(self.on([label], self.day) or 0 for label in ("MinorityInterest", "RedeemableNoncontrollingInterestEquityCarryingAmount"))
+        ours = self.on(EQUITY, self.day)
+        return theirs > 0 and (ours is None or theirs > 0.1 * (abs(ours) + theirs))
+
+    def good_years(self, labels: list[str], most: int = 5) -> list[int] | None:
+        """[years with a profit, years counted], going back from the newest without a gap. Needs at least three."""
+        years = max(map(self.years, labels), key=lambda found: max(found, default=""))
+        kept: list[str] = []
+        for end in sorted(years, reverse=True):
+            gap = length(end, kept[-1]) if kept else 365
+            if gap < 350:
+                continue   # the same year, reported with a slightly different last day
+            if gap > 380 or len(kept) == most:
+                break
+            kept.append(end)
+        return [sum(years[end] > 0 for end in kept), len(kept)] if len(kept) >= 3 else None
+
 
 def length(start: str, end: str) -> int:
     return (date.fromisoformat(end) - date.fromisoformat(start)).days
@@ -121,6 +157,10 @@ def figures(company_facts: dict, sic: str | None) -> dict | None:
         if cash is None and (cash := books.on(CASH, books.day)) is not None:
             cash += books.on(SHORT, books.day) or 0
         out |= {"cash": cash, "owes": owes(books), "cash_flow": books.last_12_months(CASH_FLOW)}
+        # A label can hold one part of the business, and a total can't be smaller than its part, so the biggest wins.
+        out["sales_12m"] = max((s for label in SALES if (s := books.last_12_months([label])) is not None), default=None)
+    out |= {"profit_12m": books.last_12_months(PROFIT), "assets": books.on(["Assets"], books.day), "equity": books.on(EQUITY, books.day),
+            "good_years": books.good_years(PROFIT), "lender": lender or None, "outsiders": books.outsiders() or None, **books.shares()}
     return {k: v for k, v in out.items() if v is not None}
 
 
@@ -171,7 +211,7 @@ def annual_report(about: dict) -> dict | None:
 
 # ── Putting it together ───────────────────────────────────────────────────────────────────────────
 
-def look_up(cik: str, known: dict | None) -> tuple[str, dict | None, dict | None] | None:
+def look_up(cik: str, known: dict | None, known_owners: list | None) -> tuple[str, dict | None, dict | None, dict | None, list] | None:
     """None if the SEC didn't answer, so the company is tried again next time."""
     about = edgar._get(ABOUT_URL.format(cik.zfill(10)))
     if about is None:
@@ -185,10 +225,11 @@ def look_up(cik: str, known: dict | None) -> tuple[str, dict | None, dict | None
         page = edgar._get(report["url"])
         anchor, listed = risk_section(page.text) if page else (None, None)
         report |= {"risks": listed} | ({"url": f"{report['url']}#{anchor}"} if anchor else {})
-    return cik, figures(found.json(), about.get("sic")) if found else None, report
+    return (cik, figures(found.json(), about.get("sic")) if found else None, report,
+            news.announcements(about, date.today()), news.owners(about, known_owners))
 
 
-def try_look_up(job: tuple[str, dict | None]):
+def try_look_up(job: tuple[str, dict | None, list | None]):
     """One company with a strange report must not stop the other 900."""
     try:
         return look_up(*job)
@@ -199,7 +240,7 @@ def try_look_up(job: tuple[str, dict | None]):
 
 def refresh(conn, days: int = CHECK_EVERY) -> int:
     """Check every company that is due. Returns how many were saved."""
-    due = [(cik, db.company_report(conn, cik)) for cik in db.companies_to_check(conn, days)]
+    due = [(cik, *db.company_known(conn, cik)) for cik in db.companies_to_check(conn, days)]
     saved = 0
     with ThreadPoolExecutor(max_workers=6) as pool:
         for found in pool.map(try_look_up, due):
@@ -218,6 +259,7 @@ def main() -> None:
     with db.connect() as conn:
         db.init_schema(conn)
         print(f"{refresh(conn, args.days)} companies checked")
+        print(f"{value.refresh(conn)} companies with a new price comparison")
 
 
 if __name__ == "__main__":

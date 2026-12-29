@@ -11,6 +11,7 @@ from insider import backtest, prices
 
 AROUND = 30          # days before and after the cluster to look for sales
 YEAR = 365
+HABIT_YEARS = 2      # the same month in this many earlier years makes a habit
 LINES = prices.FOLDER / "lines.pkl"
 
 # ── Who bought ────────────────────────────────────────────────────────────────────────────────────
@@ -35,6 +36,23 @@ def role(title: str | None, is_officer: bool, market: str) -> str:
         board = re.search(r"non[\s-]*executive", title, re.I) or re.match(r"(director|chairman)\b", title, re.I)
         return "director" if board else "executive"
     return "executive" if is_officer else "director"
+
+
+# ── Do they buy every year? ───────────────────────────────────────────────────────────────────────
+
+def kind_of_buyer(earlier: pd.Series, bought, first_day) -> str | None:
+    """habit, first or again, from the days this person bought here before. None when our records don't go back far enough.
+
+    Someone who buys every December is probably following a routine. Research found those purchases say little
+    about the company, unlike purchases that break the pattern.
+    """
+    bought = pd.Timestamp(bought)
+    if bought < pd.Timestamp(first_day) + pd.DateOffset(years=HABIT_YEARS):
+        return None
+    months = {(d.year, d.month) for d in earlier}
+    if all((bought.year - n, bought.month) in months for n in range(1, HABIT_YEARS + 1)):
+        return "habit"
+    return "again" if len(earlier) else "first"
 
 
 # ── Is anyone selling? ────────────────────────────────────────────────────────────────────────────
@@ -94,3 +112,40 @@ def fall(line: pd.DataFrame | None, start, paid: float) -> dict | None:
         return None   # a crash since the high that might only be a share split
     return {"high": round(high, 4), "on": year.loc[steady.idxmax(), "day"].date().isoformat(),
             "paid": round(paid, 4), "below": round(max(0.0, 1 - paid / high), 4)}
+
+
+# ── Was the price rising? ─────────────────────────────────────────────────────────────────────────
+
+NEAR = 21   # days a price may be away from the day we want
+
+
+def price_grid(lines: dict[int, pd.DataFrame]) -> pd.DataFrame:
+    """Days down, companies across, each gap filled with the last known price for up to NEAR days."""
+    if not lines:
+        return pd.DataFrame()
+    grid = pd.DataFrame({cik: line.set_index("day")["price"] for cik, line in lines.items()}, dtype="float32")
+    return grid.reindex(pd.date_range(grid.index.min(), grid.index.max())).ffill(limit=NEAR)
+
+
+def run_up(grid: pd.DataFrame, lines: dict[int, pd.DataFrame], cik: int, start, paid: float) -> dict | None:
+    """How much the price changed in the year before they bought, beside the middle US-listed company."""
+    if grid.empty:
+        return None
+    # The SEC's price files arrive weeks late, so for a new cluster the year ends at the newest price we have.
+    bought = pd.Timestamp(start)
+    now = min(bought - pd.Timedelta(days=1), grid.index[-1])
+    if now < bought - pd.Timedelta(days=60):
+        return None
+    then = now - pd.Timedelta(days=YEAR)
+    line = lines.get(cik)
+    if line is None or then not in grid.index:
+        return None
+    before = line[line["day"] <= now]
+    # Same guards as fall(): a split we can't see must never look like a rise or a crash.
+    if before.empty or before.loc[before["day"] > then - pd.Timedelta(days=NEAR), "doubt"].any() or not 0.55 < paid / before["raw"].iloc[-1] < 1.6:
+        return None
+    changes = grid.loc[now] / grid.loc[then] - 1
+    if pd.isna(changes[cik]):
+        return None
+    return {"change": round(float(changes[cik]), 4), "usual": round(float(changes.median()), 4),
+            "to": now.date().isoformat()}

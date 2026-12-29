@@ -1,4 +1,4 @@
-import { money, people, shortDate, type Buy, type Market } from "./format";
+import { calm, money, people, personName, shortDate, type Buy, type Market } from "./format";
 
 export type Sale = { person: string; name: string; title: string | null; planned: boolean | null; value: number; from: string; to: string; url: string };
 export type Fall = { high: number; on: string; paid: number; below: number };
@@ -13,7 +13,15 @@ export type Figures = {
   cash?: number;
   owes?: number;
   cash_flow?: number; // last 12 months
+  profit_12m?: number;
+  good_years?: [good: number, of: number];
 };
+export type RunUp = { change: number; usual: number; to: string };
+export type Habit = { habit: number; first: number; again: number };
+export type News = { since: string; items: { kind: keyof typeof NEWS; date: string; url: string }[] };
+export type Owner = { name: string; percent: number; filed: string; url: string };
+type Multiples = { to_profit?: number; to_sales?: number; to_book?: number };
+export type Value = Multiples & { price?: number; on?: string; worth?: number; usual?: Multiples; lender: boolean; earned?: number; usual_earned?: number };
 export type Report = { form: string; filed: string; url: string; risks: boolean | null };
 
 export type Checkable = {
@@ -24,8 +32,16 @@ export type Checkable = {
   fall: Fall | null;
   figures: Figures | null;
   report: Report | null;
+  ticker: string | null;
+  runUp: RunUp | null;
+  habit: Habit | null;
+  news: News | null;
+  owners: Owner[] | null;
+  value: Value | null;
 };
-export type Check = { question: string; answer: string; link?: { text: string; url: string }; sales?: Sale[] };
+export type Row = { name: string; detail?: string; note: string; amount?: string; url: string };
+export type Check = { question: string; answer: string; link?: { text: string; url: string }; more?: { label: string; rows: Row[] } };
+export type Group = { title: string; checks: Check[] };
 
 const STALE_DAYS = 400; // a company that has reported nothing for this long gets no "how long will the cash last"
 
@@ -104,6 +120,91 @@ export function priceFall(fall: Fall): string {
   return `${paid}, at least ${Math.floor(fall.below * 100)}% below the highest price of the year before: ${money(fall.high, "USD", false)} on ${shortDate(fall.on, true)}.`;
 }
 
+const percent = (part: number) => `${Math.round(Math.abs(part) * 100).toLocaleString("en")}%`;
+const moved = (part: number) => (Math.abs(part) < 0.005 ? "barely moved" : `${part > 0 ? "rose" : "fell"} ${percent(part)}`);
+
+export function runUp(r: RunUp): string {
+  return `The price ${moved(r.change)} in the year to ${shortDate(r.to, true)}, while the middle US-listed company ${moved(r.usual)}.`;
+}
+
+export function habits({ habit, first, again }: Habit): string {
+  const all = habit + first + again;
+  const some = (n: number) => (n === all ? `all ${n}` : `${n} of the ${all}`);
+  const routine = habit
+    ? `${upper(some(habit))} buyers also bought in the same month in each of the two years before, so it may be routine for them.`
+    : "None of them had bought in the same month in both of the two years before.";
+  return first ? `${routine} For ${some(first)}, it is the first purchase on record since January 2023.` : routine;
+}
+
+/** What each kind of announcement means, most serious first. The answer lists them in this order. */
+const NEWS = {
+  bankruptcy: "reported a bankruptcy",
+  accounts: "said some of its past accounts can’t be relied on",
+  listing: "reported a problem with, or a change to, its stock exchange listing",
+  control: "reported a change in who controls it",
+  debt: "reported a debt that may have to be repaid early",
+  cyber: "reported a cyber attack",
+  writedown: "cut the value of something it owns",
+  restructuring: "announced the cost of closing or shrinking part of the business",
+  auditor: "changed its auditor",
+  offering: "filed to sell new shares or bonds",
+  shares: "sold new shares privately",
+  deal: "finished buying or selling a business or large assets",
+  agreement: "signed a major agreement",
+  people: "announced a change to its leaders or their pay",
+  results: "reported its results",
+};
+
+export function whatHappened(news: News): string {
+  const since = shortDate(news.since, true);
+  const kinds = (Object.keys(NEWS) as (keyof typeof NEWS)[]).filter((kind) => news.items.some((item) => item.kind === kind));
+  return kinds.length ? `Since ${since} it ${list(kinds.map((kind) => NEWS[kind]))}.` : `It has announced nothing major since ${since}.`;
+}
+
+const BIG = 5; // percent of a company. Above this, an investor must tell the SEC
+const ALL = 99; // nobody owns all of a listed company: it is one class of shares (Tyson), or a finished takeover
+const bigOwners = (owners: Owner[]) => owners.filter((o) => o.percent >= BIG && o.percent < ALL).sort((a, b) => b.percent - a.percent);
+
+export function whoOwns(owners: Owner[]): string {
+  const [largest, ...rest] = bigOwners(owners);
+  const stake = `${Math.round(largest.percent * 10) / 10}%`;
+  return rest.length
+    ? `We found ${rest.length + 1} investors who reported owning ${BIG}% or more. The largest is ${calm(largest.name)}, with ${stake}.`
+    : `We found one investor who reported owning ${BIG}% or more: ${calm(largest.name)}, with ${stake}.`;
+}
+
+export function reliable(f: Figures, v: Value | null): string | undefined {
+  const said: string[] = [];
+  if (f.good_years) {
+    const [good, of] = f.good_years;
+    said.push(`It made a profit in ${good === of ? `each of its last ${of} years` : good === 0 ? `none of its last ${of} years` : `${good} of its last ${of} years`}.`);
+  }
+  if (v?.earned !== undefined) {
+    const dollars = (n: number) => money(Math.abs(n), "USD", false);
+    const usual = v.usual_earned === undefined ? "" : ` The middle ${v.lender ? "bank, broker or insurer" : "company"} in our list ${v.usual_earned < 0 ? "lost" : "earned"} ${dollars(v.usual_earned)}.`;
+    said.push(`Over the last 12 months it ${v.earned < 0 ? "lost" : "earned"} ${dollars(v.earned)} for every $100 of what it owns.${usual}`);
+  }
+  return said.length ? said.join(" ") : undefined;
+}
+
+export function price(v: Value, f: Figures | null): string | undefined {
+  if (v.price === undefined || !v.on || !v.worth) return;
+  const times = (n: number) => (n > 100 ? "more than 100 times" : n < 0.05 ? "less than 0.1 times" : `${n < 10 ? Math.round(n * 10) / 10 : Math.round(n)} times`);
+  const loss = f?.profit_12m !== undefined && f.profit_12m < 0;
+  const [key, against] = v.to_profit ? (["to_profit", "its profit over the last 12 months"] as const)
+    : loss && v.to_sales ? (["to_sales", "its sales over the last 12 months"] as const)
+    : loss && v.to_book ? (["to_book", "what it owns minus what it owes"] as const) : [];
+  if (!key) return;
+  const usual = v.usual?.[key];
+  return [
+    `At ${money(v.price, "USD", false)} a share on ${shortDate(v.on, true)}, the whole company was valued at ${money(v.worth, "USD")}.`,
+    `That is ${times(v[key]!)} ${against}.`,
+    ...(usual ? [`The middle ${v.lender ? "bank, broker or insurer" : "company"} in our list is at ${times(usual)}.`] : []),
+    ...(loss ? ["It made a loss, so its price can’t be compared with a profit."] : []),
+    ...(key === "to_profit" && v[key]! < 5 ? ["A number this low can mean the profit came from a one-off, such as selling part of the business."] : []),
+  ].join(" ");
+}
+
 function risks(report: Report): Pick<Check, "answer" | "link"> {
   const filed = shortDate(report.filed, true);
   if (report.risks) return { answer: `The company lists its own risks in its annual report, filed ${filed}.`, link: { text: "Read the risks", url: report.url } };
@@ -112,16 +213,58 @@ function risks(report: Report): Pick<Check, "answer" | "link"> {
   return { answer: `Its latest annual report was filed ${filed}.`, link };
 }
 
-/** Every question we can answer for this cluster. One without an answer is left out. */
-export function checks(c: Checkable, today = new Date()): Check[] {
-  const healthy = c.figures && health(c.figures);
-  const lasts = c.figures && runway(c.figures, today);
+const sellers = (sales: Sale[], market: Market, currency: string): Row[] =>
+  sales.map((s) => ({
+    name: personName(s.name, market),
+    detail: s.title ? calm(s.title) : undefined,
+    note: `${s.from === s.to ? shortDate(s.to, true) : `${shortDate(s.from)} to ${shortDate(s.to, true)}`}${s.planned ? ", scheduled in advance" : ""}`,
+    amount: money(s.value, currency),
+    url: s.url,
+  }));
+
+const SHORTS = "https://otce.finra.org/otce/equityShortInterest";
+
+/** Every question we can answer for this cluster, in groups. A question without an answer is left out, and so is an empty group. */
+export function checks(c: Checkable, today = new Date()): Group[] {
+  const f = c.figures;
+  const fresh = f && today.getTime() - Date.parse(f.day) <= STALE_DAYS * 86_400_000;
+  const answered = (question: string, answer: string | null | undefined | false, extra?: Omit<Check, "question" | "answer">): Check[] =>
+    answer ? [{ question, answer, ...extra }] : [];
+  const before = [c.runUp && runUp(c.runUp), c.fall && priceFall(c.fall)].filter(Boolean).join(" ");
+  const owners = bigOwners(c.owners ?? []);
+
   return [
-    { question: "Who bought?", answer: whoBought(c.buys, c.market) },
-    ...(c.fall ? [{ question: "Had the price fallen?", answer: priceFall(c.fall) }] : []),
-    ...(c.sales ? [{ question: "Was anyone selling?", answer: whoSold(c.sales, c.currency), sales: c.sales }] : []),
-    ...(healthy ? [{ question: "Is the company healthy?", answer: healthy }] : []),
-    ...(lasts ? [{ question: "Is it running out of money?", answer: lasts }] : []),
-    ...(c.report ? [{ question: "What could go wrong?", ...risks(c.report) }] : []),
-  ];
+    {
+      title: "The insiders",
+      checks: [
+        ...answered("Who bought?", whoBought(c.buys, c.market)),
+        ...answered("Is buying a habit for them?", c.habit && habits(c.habit)),
+        ...answered("Was anyone selling?", c.sales && whoSold(c.sales, c.currency),
+          c.sales?.length ? { more: { label: "See who sold", rows: sellers(c.sales, c.market, c.currency) } } : {}),
+      ],
+    },
+    {
+      title: "The share price",
+      checks: [
+        ...answered("What had the price done?", before),
+        ...answered("Is it cheap or expensive?", c.value && price(c.value, f)),
+        ...answered("Is anyone betting against it?", c.market !== "NG" && c.ticker && "FINRA counts the shares sold by people expecting a fall, twice a month. Its terms don’t let us copy the numbers.",
+          { link: { text: `Search for ${c.ticker} at FINRA`, url: SHORTS } }),
+      ],
+    },
+    {
+      title: "The company",
+      checks: [
+        ...answered("Is the company healthy?", f && health(f)),
+        ...answered("Does it make money reliably?", f && fresh && reliable(f, c.value)),
+        ...answered("Is it running out of money?", f && runway(f, today)),
+        ...answered("What has it announced lately?", c.news && whatHappened(c.news),
+          c.news?.items.length ? { more: { label: "See the announcements", rows: c.news.items.map(({ kind, date, url }) => ({ name: upper(NEWS[kind]), note: shortDate(date, true), url })) } } : {}),
+        ...answered("Do big investors own it?", owners.length > 0 && whoOwns(owners),
+          owners.length > 1 ? { more: { label: "See who owns it", rows: owners.map((o) => ({ name: calm(o.name), note: `Reported ${shortDate(o.filed, true)}`, amount: `${Math.round(o.percent * 10) / 10}%`, url: o.url })) } }
+            : { link: owners[0] && { text: "Open the filing", url: owners[0].url } }),
+        ...(c.report ? [{ question: "What could go wrong?", ...risks(c.report) }] : []),
+      ],
+    },
+  ].filter((group) => group.checks.length > 0);
 }

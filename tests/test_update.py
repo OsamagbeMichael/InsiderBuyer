@@ -25,6 +25,7 @@ def world(monkeypatch):
     monkeypatch.setattr(update.publish, "main", rebuild)
     monkeypatch.setattr(update.prices, "download", lambda: None)
     monkeypatch.setattr(update.companies, "refresh", lambda conn: 0)
+    monkeypatch.setattr(update.value, "refresh", lambda conn: 0)
     monkeypatch.setattr(update, "update_us", lambda conn: 0)
     monkeypatch.setattr(update, "update_ng", lambda conn: 0)
     return state

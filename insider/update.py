@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 
 import psycopg
 
-from insider import companies, config, db, ingest, ingest_ngx, issuers, prices, publish, send
+from insider import companies, config, db, ingest, ingest_ngx, issuers, prices, publish, send, value
 
 LOOK_AGAIN = 4  # days before the newest stored filing, to pick up anything a failed run missed
 
@@ -57,6 +57,7 @@ def run(conn) -> bool:
         publish.main()
     try:
         companies.refresh(conn)   # only companies new to the list, or not checked for a week
+        value.refresh(conn)       # the price against those numbers
     except Exception as err:
         healthy = False
         print(f"  company reports failed, will try again next time: {type(err).__name__}: {err}")

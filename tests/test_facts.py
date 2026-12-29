@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from insider.facts import fall, role, sales_around
+from insider.facts import fall, kind_of_buyer, price_grid, role, run_up, sales_around
 
 
 @pytest.mark.parametrize("title, officer, expected", [
@@ -76,3 +76,44 @@ def test_says_nothing_when_the_prices_cannot_support_it():
     assert fall(line(np.full(50, 10.0)), "2026-03-02", 10) is None           # listed five months ago
     assert fall(line(np.full(130, 10.0)), "2026-06-01", 10) is None          # prices stopped three months before
     assert fall(line(np.full(130, 10.0)), "2026-03-02", 5) is None           # looks like a split we haven't seen
+
+
+def days(*texts):
+    return pd.Series(pd.to_datetime(list(texts)))
+
+
+@pytest.mark.parametrize("earlier, expected", [
+    (days("2024-12-03", "2025-12-29"), "habit"),
+    (days("2025-12-29"), "again"),                      # once is not a habit
+    (days("2024-12-03", "2025-11-30"), "again"),        # a different month breaks it
+    (days(), "first"),
+])
+def test_habit_means_the_same_month_two_years_running(earlier, expected):
+    assert kind_of_buyer(earlier, "2026-12-10", "2023-01-01") == expected
+
+
+def test_no_claim_about_habits_before_our_records_are_long_enough():
+    assert kind_of_buyer(days(), "2024-12-10", "2023-01-01") is None
+
+
+def test_run_up_is_shown_beside_the_middle_company():
+    lines = {1: line(np.linspace(50, 100, 130)), 2: line(np.full(130, 10.0)), 3: line(np.full(130, 10.0))}
+    found = run_up(price_grid(lines), lines, 1, "2026-03-01", paid=100)
+    assert found["usual"] == 0 and 0.8 < found["change"] < 1.0
+
+
+def test_run_up_says_nothing_when_a_split_is_possible_or_prices_are_missing():
+    lines = {1: line(np.linspace(50, 100, 130)), 2: line(np.full(50, 10.0))}
+    grid = price_grid(lines)
+    assert run_up(grid, lines, 1, "2026-03-01", paid=10) is None     # they paid a tenth of the price
+    assert run_up(grid, lines, 2, "2026-03-01", paid=10) is None     # listed five months ago
+    assert run_up(grid, lines, 9, "2026-03-01", paid=10) is None
+    lines[1].loc[100, "doubt"] = True
+    assert run_up(grid, lines, 1, "2026-03-01", paid=100) is None
+
+
+def test_run_up_ends_at_the_newest_price_when_the_files_are_late():
+    lines = {1: line(np.linspace(50, 100, 130)), 2: line(np.full(130, 10.0))}
+    grid = price_grid(lines)
+    assert run_up(grid, lines, 1, "2026-04-01", paid=100)["to"] == "2026-03-01"
+    assert run_up(grid, lines, 1, "2026-06-01", paid=100) is None

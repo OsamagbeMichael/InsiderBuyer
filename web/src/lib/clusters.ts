@@ -8,6 +8,7 @@ import { MARKETS, type Buy, type Market } from "./format";
 
 export type Cluster = {
   slug: string;
+  key: string; // the company, the same in every one of its clusters
   market: Market;
   ticker: string | null;
   company: string;
@@ -25,7 +26,7 @@ const store = globalThis as unknown as { sql?: ReturnType<typeof postgres> };
 // reuse the connection across hot reloads in dev, or Postgres runs out of slots
 const sql = (store.sql ??= postgres(process.env.DATABASE_URL!, { max: 5, idle_timeout: 20, prepare: false }));
 
-const columns = sql`slug, market, ticker, company, window_start::text AS start, window_end::text AS "end",
+const columns = sql`slug, coalesce(issuer_cik, company) AS key, market, ticker, company, window_start::text AS start, window_end::text AS "end",
   n_insiders AS people, total_value::float8 AS total, currency, same_price AS "samePrice", buys`;
 
 /** The countries in this database, in tab order. */
@@ -47,9 +48,18 @@ export function everyCluster(): Promise<Summary[]> {
     total_value::float8 AS total, currency FROM clusters ORDER BY n_insiders DESC, total_value DESC`;
 }
 
-/** One cluster with everything its own page needs: who sold, the price fall, and the company's reports. */
+/** One cluster with everything its own page needs: who sold, the price before, and the company's reports.
+ *  The newer columns are read through to_jsonb, which gives null instead of an error if the online database doesn't have them yet. */
 export async function bySlug(slug: string): Promise<(Cluster & Checkable) | undefined> {
-  const [cluster] = await sql<(Cluster & Checkable)[]>`SELECT ${columns}, sales, fall, figures, report
-    FROM clusters LEFT JOIN companies USING (issuer_cik) WHERE slug = ${slug}`;
+  const [cluster] = await sql<(Cluster & Checkable)[]>`SELECT ${columns}, sales, fall, figures, report,
+      to_jsonb(k)->'run_up' AS "runUp", to_jsonb(k)->'habit' AS habit,
+      to_jsonb(c)->'news' AS news, to_jsonb(c)->'owners' AS owners, to_jsonb(c)->'value' AS value
+    FROM clusters k LEFT JOIN companies c USING (issuer_cik) WHERE slug = ${slug}`;
   return cluster;
+}
+
+/** The newest cluster of each of these companies, for the watchlist. */
+export function newestOf(keys: string[]): Promise<Cluster[]> {
+  return sql<Cluster[]>`SELECT DISTINCT ON (coalesce(issuer_cik, company)) ${columns} FROM clusters
+    WHERE coalesce(issuer_cik, company) = ANY(${keys}) ORDER BY coalesce(issuer_cik, company), window_end DESC`;
 }

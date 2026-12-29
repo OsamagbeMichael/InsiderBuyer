@@ -8,6 +8,7 @@ export type Buy = {
   price: number;
   value: number;
   url: string;
+  habit?: true; // also bought in this month in each of the two years before
 };
 
 export const MARKETS = {
@@ -45,6 +46,11 @@ export function shortDate(iso: string, year = false): string {
     ...(year && { year: "numeric" }),
     timeZone: "UTC", // the date has no time, so never let a timezone move it by a day
   }).format(new Date(iso));
+}
+
+/** 2026-12-02 -> December */
+export function monthName(iso: string): string {
+  return new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" }).format(new Date(iso));
 }
 
 const KEEP_CAPS = new Set("AG BCB BDC CAO CEO CFO COO CTO CVB EVP GM HR II III IV LLC LP MTN NV RB RLJ SVP UBA UMH US VFD VP".split(" "));
