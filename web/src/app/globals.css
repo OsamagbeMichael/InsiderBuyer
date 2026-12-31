@@ -41,7 +41,7 @@ html { background: var(--color-petrol); color: var(--color-chalk); }
 }
 
 /* Reports sit in a normal grid. --x and --y say how far each one is from the middle, in sheets,
-   so gathering them under the clip is a single transform. */
+   so starting them under the clip is a single transform. */
 .reports { container-type: inline-size; }
 .stage { --sheet: 176px; --gap: 12px; display: grid; gap: var(--gap); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: var(--sheet); }
 .sheet { --x: var(--x2); --y: var(--y2); --gathered: translate(calc(var(--x) * (100% + var(--gap))), calc(var(--y) * (100% + var(--gap)))) rotate(var(--tilt)); }
@@ -51,19 +51,14 @@ html { background: var(--color-petrol); color: var(--color-chalk); }
 }
 .sheet { box-shadow: 0 1px 2px rgb(50 30 0 / 0.25), 0 10px 22px rgb(50 30 0 / 0.2); }
 .clip { top: calc(50% - var(--sheet) / 2 - 62px); opacity: 0; --away: translateY(-90px); transform: var(--away); }
-[data-reports="clipped"] .sheet { transform: var(--gathered); }
-[data-reports="clipped"] .clip { transform: none; opacity: 1; }
 
 @media (prefers-reduced-motion: no-preference) {
   .rise { animation: rise 700ms var(--ease-settle) backwards; }
   @keyframes rise { from { transform: scaleY(0); } }
 
-  /* First view: the reports arrive clipped, then spread out. After that the button drives transitions. */
-  [data-reports="arriving"] .sheet { animation: spread 600ms var(--ease-settle) 900ms backwards; }
-  [data-reports="arriving"] .clip { animation: unclip 300ms ease-out 700ms backwards; }
+  /* First view: the reports arrive clipped, then spread out. */
+  .sheet { animation: spread 600ms var(--ease-settle) 900ms backwards; }
+  .clip { animation: unclip 300ms ease-out 700ms backwards; }
   @keyframes spread { from { transform: var(--gathered); } }
   @keyframes unclip { from { transform: none; opacity: 1; } }
-  .sheet { transition: transform 600ms var(--ease-settle); }
-  .clip { transition: transform 300ms var(--ease-settle), opacity 150ms linear; }
-  [data-reports="clipped"] .clip { transition-delay: 380ms; }
 }

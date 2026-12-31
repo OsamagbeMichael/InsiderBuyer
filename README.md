@@ -15,6 +15,7 @@ One insider buying can mean anything. Three or more buying with their own money 
 - For US-listed companies, when the data is good enough: what the price had done, whether it looks cheap or expensive, sales, profit,
   cash and debts, how reliably it makes money, how long the cash could last, recent announcements, investors who own 5% or more, and
   the risk section of its annual report
+- A search by company name or ticker, across every country
 - A watchlist kept in the visitor's own browser, with no account
 
 Short interest is a link, not a number: FINRA's terms don't allow copying it.
@@ -65,7 +66,7 @@ Nigerian notices (PDFs)   ─┘   (read and       (every filing and trade)     
 | `insider/facts.py` | Facts about one cluster: buyers' roles, who buys every year, who sold, what the price had done |
 | `insider/companies.py` | CLI: each company's sales, profit, cash and debts, and its list of risks, from its SEC reports |
 | `insider/news.py` | What a company announced lately (8-K filings) and who owns 5% or more (Schedules 13D and 13G) |
-| `insider/value.py` | CLI: price against profit, sales and net worth, compared with the middle company in the list |
+| `insider/value.py` | CLI: price against profit, sales and net worth, compared with the typical (median) company in the list |
 | `insider/send.py` | CLI: copy the clusters and companies to the online database, for the countries in `ONLINE_MARKETS` |
 | `insider/update.py` | CLI: the one to run. Checks every source, stores what is new, rebuilds only if something changed |
 | `web/` | The public website |

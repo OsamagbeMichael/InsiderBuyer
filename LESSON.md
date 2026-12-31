@@ -105,7 +105,7 @@ Each mission gets a fresh file in `Practise/`. No peeking at this project until 
 | **`clusters` table rebuilt in one transaction** | Visitors see the old list or the new one, never half of each. |
 | **Pages saved for an hour (`revalidate = 3600`)** | The data changes once a day. A saved page is fast and barely touches the database. |
 | **`server-only` in `clusters.ts`** | The build fails if browser code ever imports the database file. |
-| **Animation in CSS** | Scripts only name a state (`clipped`, `open`). CSS does the moving, so there is no animation library. |
+| **Animation in CSS** | CSS does the moving, so there is no animation library. |
 | **`prefers-reduced-motion`** | People who asked for less movement get the finished picture. |
 | **Compare before and after when changing the PDF reader** | A price fix turned N350.70 into N35,070. The comparison caught it; the tests hadn't. |
 
@@ -124,7 +124,12 @@ Each mission gets a fresh file in `Practise/`. No peeking at this project until 
 
 **Read in this order:** `web/src/lib/weeks.ts` → `web/src/components/skyline.tsx` → `web/src/components/reports.tsx` (`toMiddle`) → the Folder part of `globals.css`.
 
-**Mission (motion, 10 minutes):** in `globals.css`, find `.sheet { transition: transform 600ms`. Add `transition-delay: calc(var(--x) * 60ms + 120ms);` on the next line inside the braces, then press "Clip them together" on any company. The sheets now leave one after another. Which feels better, and why? Keep the one you prefer.
+**Mission (motion, 10 minutes):**
+1. **Open first:** `web/src/app/globals.css`, at the line `.sheet { animation: spread 600ms var(--ease-settle) 900ms backwards; }`.
+2. **Do:** change `900ms` to `calc(900ms + var(--x) * 200ms)`. Save, then reload any company page.
+3. **You should see:** on a wide screen with three reports, the right one leaves first (0.7 s), then the middle (0.9 s), then the left (1.1 s).
+
+Which feels better, together or one by one, and why? Keep the one you prefer.
 
 ## 10. Staying up to date (2026-12-26): `insider/update.py`
 
@@ -210,7 +215,7 @@ Hint: the result also has a `why` column.
 | Decision | Why |
 |---|---|
 | **A habit is the same month, two years running** | Nine directors of Simon Property buy every June. That is a routine, not nine opinions. |
-| **Every number has something beside it** | "Up 28%" means little until you know the middle company fell 7%. |
+| **Every number has something beside it** | "Up 28%" means little until you know the typical company fell 7%. |
 | **Median, not average** | One company priced at 5,000 times its profit would drag the average up for everyone. |
 | **Short interest is a link** | FINRA's terms forbid copying it. Reading the terms came before writing the code. |
 | **The watchlist lives in the browser** | No accounts, no passwords, no personal data to protect. |
@@ -229,3 +234,24 @@ Hint: the result also has a `why` column.
 3. Change a habit to three years. Write the test first, then see how many habit buyers are left.
 
 **Question to answer aloud:** why must the website ignore an investor whose newest filing says 3%, when an older one says 9.9%?
+
+## 16. Finding your way (2026-12-31): `web/src/app/search/page.tsx`, `glance` in `web/src/lib/checks.ts`
+
+**The one idea:** a feature nobody can find doesn't exist. The new facts were there, but behind a button called "See every purchase".
+
+| Decision | Why |
+|---|---|
+| **The search is a plain form that changes the address (`/search?q=matador`)** | You can share it, Back works, and it works before the scripts load. |
+| **Every word must match, in any order** | "schwab charles" finds Charles Schwab. |
+| **`%` and `_` are escaped (`searchWords`)** | In SQL, `%` means "anything". Without this, searching `%` would return every company. |
+| **The words are sent beside the SQL, never glued into it** | Someone can type SQL into the box and it stays plain text. This attack is called SQL injection. |
+| **`glance` reuses the answers already worked out** | The summary and the full answer can't disagree. |
+| **"Clip them together" was deleted** | It was fun to press and told nobody anything. |
+
+**What the check found:** each country list stops at its newest 100, and the US has 1,376. The older ones could not be reached from the list at all. Search fixes that.
+
+**Missions**
+1. In `web/src/lib/format.ts`, delete the body of `searchWords` and write it again: `cd web && npx vitest run format`. Hint: `trim`, `slice`, `split`, `filter`, `map`.
+2. Search for `100%` on the site, then remove the `.map(...)` from `searchWords` and search for `%`. What changed? Put it back.
+
+**Question to answer aloud:** escaping `%` and stopping SQL injection are two different protections. What does each one stop?

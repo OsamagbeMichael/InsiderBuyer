@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calm, companyName, daysBetween, marketFromPath, money, people, personName, shortDate, type Buy } from "./format";
+import { calm, companyName, daysBetween, marketFromPath, money, people, personName, searchWords, shortDate, type Buy } from "./format";
 import { toWeeks } from "./weeks";
 
 const buy = (person: string, date: string, value = 100): Buy => ({
@@ -57,4 +57,10 @@ describe("toWeeks", () => {
     expect(weeks[0].companies[0].href).toBe("/nigeria/2023-01-08");
   });
   it("copes with no clusters", () => expect(toWeeks([])).toEqual([]));
+});
+
+it("splits a search into words, and treats % and _ as plain characters", () => {
+  expect(searchWords("  Charles  schwab ")).toEqual(["Charles", "schwab"]);
+  expect(searchWords("100%_\\")).toEqual(["100\\%\\_\\\\"]);
+  expect(searchWords("   ")).toEqual([]);
 });

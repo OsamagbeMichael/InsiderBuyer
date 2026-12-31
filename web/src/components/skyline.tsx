@@ -4,7 +4,6 @@ import Link from "next/link";
 import { memo, useEffect, useState, useSyncExternalStore } from "react";
 import type { Week } from "@/lib/weeks";
 
-const OPENS_ON = "2023-03-13";
 const FEW = 6;
 const NOTES: Record<string, string> = {
   "2023-03-06": "Silicon Valley Bank collapsed on March 10.",
@@ -31,7 +30,7 @@ export function Skyline({ weeks }: { weeks: Week[] }) {
   const [expanded, setExpanded] = useState(false);
 
   const find = (start: string | null) => weeks.findIndex((w) => w.start === start);
-  const chosen = [find(picked ?? linked), find(OPENS_ON), weeks.length - 1].find((i) => i >= 0);
+  const chosen = [find(picked ?? linked), weeks.length - 1].find((i) => i >= 0);
 
   // Save the week in the address once the drag settles, so it can be shared and Back returns to it.
   useEffect(() => {
@@ -50,6 +49,7 @@ export function Skyline({ weeks }: { weeks: Week[] }) {
     setExpanded(false);
   };
   const { companies } = week;
+  const newest = chosen === weeks.length - 1;
   const years = weeks.flatMap((w, i) => (i === 0 || w.start.slice(0, 4) !== weeks[i - 1].start.slice(0, 4) ? [{ year: w.start.slice(0, 4), i }] : []));
 
   return (
@@ -89,8 +89,10 @@ export function Skyline({ weeks }: { weeks: Week[] }) {
           </p>
           {NOTES[week.start] && <p className="mt-2 text-lg text-haze">{NOTES[week.start]}</p>}
           <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
-            <button type="button" onClick={() => show(weeks.length - 1)} className="min-h-12 cursor-pointer bg-orange px-5 font-semibold text-petrol hover:bg-chalk">Show the latest week</button>
-            <button type="button" onClick={() => show(busiest)} className="min-h-12 cursor-pointer underline underline-offset-4 hover:text-haze">Show the busiest week</button>
+            <Link href="/united-states" className="inline-flex min-h-12 items-center bg-orange px-5 font-semibold text-petrol hover:bg-chalk">Browse companies</Link>
+            <button type="button" onClick={() => show(newest ? busiest : weeks.length - 1)} className="min-h-12 cursor-pointer underline underline-offset-4 hover:text-haze">
+              {newest ? "Show the busiest week" : "Show the latest week"}
+            </button>
           </div>
         </div>
         <div className="lg:min-h-[23rem]">

@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
+import { toEntry } from "@/components/cluster-row";
 import { CompanyList } from "@/components/company-list";
 import { FolderTabs } from "@/components/folder-tabs";
 import { latest, markets } from "@/lib/clusters";
-import { companyName, marketFromPath, MARKETS, money, shortDate, type Market } from "@/lib/format";
+import { marketFromPath, type Market } from "@/lib/format";
 
 const NOTE: Partial<Record<Market, string>> = {
   CA: "Only Canadian companies that also report to the US SEC are included.",
@@ -14,15 +15,7 @@ export default async function MarketLayout({ children, params }: LayoutProps<"/[
   const market = marketFromPath((await params).market);
   if (!market || !(await markets()).includes(market)) notFound();
 
-  const entries = (await latest(market)).map((c) => ({
-    slug: c.slug,
-    href: `${MARKETS[market].path}/${c.slug}`,
-    name: companyName(c.company),
-    people: c.people,
-    total: money(c.total, c.currency),
-    end: shortDate(c.end, true),
-    samePrice: c.samePrice,
-  }));
+  const entries = (await latest(market)).map(toEntry);
 
   return (
     <>

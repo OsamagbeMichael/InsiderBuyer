@@ -4,7 +4,7 @@ import "server-only";
 import postgres from "postgres";
 import { cache } from "react";
 import type { Checkable } from "./checks";
-import { MARKETS, type Buy, type Market } from "./format";
+import { MARKETS, searchWords, type Buy, type Market } from "./format";
 
 export type Cluster = {
   slug: string;
@@ -56,6 +56,17 @@ export async function bySlug(slug: string): Promise<(Cluster & Checkable) | unde
       to_jsonb(c)->'news' AS news, to_jsonb(c)->'owners' AS owners, to_jsonb(c)->'value' AS value
     FROM clusters k LEFT JOIN companies c USING (issuer_cik) WHERE slug = ${slug}`;
   return cluster;
+}
+
+export const FOUND = 50;
+
+/** Every cluster of the companies whose name or ticker holds all of these words, in every country. An exact ticker comes first. */
+export function search(text: string): Promise<Cluster[]> {
+  const words = searchWords(text);
+  if (!words.length) return Promise.resolve([]);
+  return sql<Cluster[]>`SELECT ${columns} FROM clusters
+    WHERE company || ' ' || coalesce(ticker, '') ILIKE ALL(${words.map((word) => `%${word}%`)})
+    ORDER BY upper(coalesce(ticker, '')) = ${text.trim().toUpperCase()} DESC, window_end DESC, total_value DESC LIMIT ${FOUND}`;
 }
 
 /** The newest cluster of each of these companies, for the watchlist. */

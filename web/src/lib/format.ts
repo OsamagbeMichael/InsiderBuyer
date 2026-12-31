@@ -23,6 +23,11 @@ export function marketFromPath(segment: string): Market | undefined {
   return (Object.keys(MARKETS) as Market[]).find((key) => MARKETS[key].path === `/${segment}`);
 }
 
+/** "Charles  schwab" -> ["Charles", "schwab"], ready for a LIKE search, where % and _ would otherwise match anything. */
+export function searchWords(text: string): string[] {
+  return text.trim().slice(0, 80).split(/\s+/).filter(Boolean).map((word) => word.replace(/[\\%_]/g, "\\$&"));
+}
+
 const DAY = 86_400_000;
 
 /** Whole days between two dates written as 2026-12-02. */

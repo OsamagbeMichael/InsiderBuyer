@@ -15,11 +15,14 @@ Schibsted Grotesk for everything. Courier Prime only for the values on a report 
 
 ## Motion
 - Bars rise once, left to right, when the home page opens.
-- Reports arrive clipped, then spread out. The button gathers them again.
+- Reports arrive clipped, then spread out once. Nothing to press.
 - All of it is `transform` and `opacity`, easing `cubic-bezier(0.22, 1, 0.36, 1)`. Visitors who asked for less motion see the finished picture.
 
 ## Rules
 - One bar is one week and one stripe is one insider, 3px tall. Phones use solid bars.
 - White marks the chosen week. No other use of white bars.
+- The home page opens on the latest week.
+- Search sits in the header of every page. Its words live in the address.
+- A company page starts with up to three short answers. The full questions come after the reports.
 - One filled button per page. Everything else is an underlined link.
 - Straight edges only. No gradients, glows, badges or rounded cards.

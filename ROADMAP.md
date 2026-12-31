@@ -39,13 +39,17 @@ Still facts only. None of these has been tested as a signal.
 | Added | How it is answered |
 |---|---|
 | Habit buyers | Bought here in the same month in each of the two years before |
-| Momentum | The price over the year before, beside the middle US-listed company |
+| Momentum | The price over the year before, beside the typical (median) US-listed company |
 | Value | Price against profit, or against sales or net worth after a loss |
 | Quality | Profitable years out of five, and profit for every $100 of assets |
 | News and events | 8-K filings from the last 90 days, by their official item numbers |
 | Other investors | Owners of 5% or more, from Schedules 13D and 13G |
 | Short interest | **A link only.** FINRA's terms (read 2026-12-29) forbid copying, databases and republishing without written consent |
 | Watchlist | Saved in the visitor's browser. No accounts |
+
+## Built 2026-12-31: easier to find your way
+Search by name or ticker, home opens on the latest week, a short summary on top of US company pages, clearer button names, plainer words.
+Not yet tested on a real person. That is still the next step in stage 4.
 
 ## Later, only if a real user asks
 Email or Telegram alerts, insider scoring, Form 144, per-company pages for search traffic, a public API.

@@ -23,7 +23,7 @@ export default async function Page({ params }: PageProps<"/[market]">) {
   return (
     <div className="max-lg:hidden">
       <Company cluster={newest} heading="h2" />
-      <Link href={`${MARKETS[market].path}/${newest.slug}`} className="mt-5 inline-flex min-h-12 items-center bg-petrol px-5 font-semibold text-chalk hover:bg-petrol/85">See every purchase</Link>
+      <Link href={`${MARKETS[market].path}/${newest.slug}`} className="mt-5 inline-flex min-h-12 items-center bg-petrol px-5 font-semibold text-chalk hover:bg-petrol/85">Check this company</Link>
     </div>
   );
 }

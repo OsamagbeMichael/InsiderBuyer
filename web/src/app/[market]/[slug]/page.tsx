@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Checks } from "@/components/checks";
 import { Company } from "@/components/company";
-import { checks } from "@/lib/checks";
+import { checks, glance } from "@/lib/checks";
 import { bySlug } from "@/lib/clusters";
 import { companyName, marketFromPath, MARKETS, money, monthName, personName, shortDate } from "@/lib/format";
 
@@ -34,7 +34,7 @@ export default async function Page({ params }: Props) {
       <Link href={MARKETS[c.market].path} className="mb-3 inline-flex min-h-11 items-center underline underline-offset-4 lg:hidden">
         All {MARKETS[c.market].name} companies
       </Link>
-      <Company cluster={c} heading="h1" />
+      <Company cluster={c} heading="h1" glance={glance(c)} />
 
       <h2 className="mt-10 text-2xl font-bold">What to check</h2>
       <Checks groups={checks(c)} />

@@ -45,6 +45,8 @@ export type Group = { title: string; checks: Check[] };
 
 const STALE_DAYS = 400; // a company that has reported nothing for this long gets no "how long will the cash last"
 
+const isFresh = (f: Figures, today: Date) => today.getTime() - Date.parse(f.day) <= STALE_DAYS * 86_400_000;
+
 /** Pesos and Canadian dollars also use "$", so anything but US dollars and naira is written out: MXN 14.1B. */
 function amount(value: number, currency: string, compact = true): string {
   if (currency === "USD" || currency === "NGN") return money(value, currency, compact);
@@ -105,7 +107,7 @@ export function health(f: Figures): string | undefined {
 
 export function runway(f: Figures, today: Date): string | undefined {
   if (f.cash === undefined || f.cash_flow === undefined) return;
-  if (today.getTime() - Date.parse(f.day) > STALE_DAYS * 86_400_000) return;
+  if (!isFresh(f, today)) return;
   const day = shortDate(f.day, true);
   if (f.cash_flow >= 0) return `Its business brought in ${amount(f.cash_flow, f.currency)} more cash than it used in the 12 months to ${day}.`;
   const months = Math.floor(f.cash / (-f.cash_flow / 12));
@@ -124,16 +126,16 @@ const percent = (part: number) => `${Math.round(Math.abs(part) * 100).toLocaleSt
 const moved = (part: number) => (Math.abs(part) < 0.005 ? "barely moved" : `${part > 0 ? "rose" : "fell"} ${percent(part)}`);
 
 export function runUp(r: RunUp): string {
-  return `The price ${moved(r.change)} in the year to ${shortDate(r.to, true)}, while the middle US-listed company ${moved(r.usual)}.`;
+  return `The price ${moved(r.change)} in the year to ${shortDate(r.to, true)}, while the typical US-listed company ${moved(r.usual)}.`;
 }
 
 export function habits({ habit, first, again }: Habit): string {
   const all = habit + first + again;
   const some = (n: number) => (n === all ? `all ${n}` : `${n} of the ${all}`);
   const routine = habit
-    ? `${upper(some(habit))} buyers also bought in the same month in each of the two years before, so it may be routine for them.`
-    : "None of them had bought in the same month in both of the two years before.";
-  return first ? `${routine} For ${some(first)}, it is the first purchase on record since January 2023.` : routine;
+    ? `Yes, for ${some(habit)}. They bought in the same month in each of the two years before, so it may be routine.`
+    : "It doesn’t look like it. Nobody here buys in the same month every year.";
+  return first ? `${routine} For ${some(first)}, this is the first purchase since our records start in January 2023.` : routine;
 }
 
 /** What each kind of announcement means, most serious first. The answer lists them in this order. */
@@ -181,7 +183,7 @@ export function reliable(f: Figures, v: Value | null): string | undefined {
   }
   if (v?.earned !== undefined) {
     const dollars = (n: number) => money(Math.abs(n), "USD", false);
-    const usual = v.usual_earned === undefined ? "" : ` The middle ${v.lender ? "bank, broker or insurer" : "company"} in our list ${v.usual_earned < 0 ? "lost" : "earned"} ${dollars(v.usual_earned)}.`;
+    const usual = v.usual_earned === undefined ? "" : ` The typical ${v.lender ? "bank, broker or insurer" : "company"} in our list ${v.usual_earned < 0 ? "lost" : "earned"} ${dollars(v.usual_earned)}.`;
     said.push(`Over the last 12 months it ${v.earned < 0 ? "lost" : "earned"} ${dollars(v.earned)} for every $100 of what it owns.${usual}`);
   }
   return said.length ? said.join(" ") : undefined;
@@ -199,7 +201,7 @@ export function price(v: Value, f: Figures | null): string | undefined {
   return [
     `At ${money(v.price, "USD", false)} a share on ${shortDate(v.on, true)}, the whole company was valued at ${money(v.worth, "USD")}.`,
     `That is ${times(v[key]!)} ${against}.`,
-    ...(usual ? [`The middle ${v.lender ? "bank, broker or insurer" : "company"} in our list is at ${times(usual)}.`] : []),
+    ...(usual ? [`The typical ${v.lender ? "bank, broker or insurer" : "company"} in our list is at ${times(usual)}.`] : []),
     ...(loss ? ["It made a loss, so its price can’t be compared with a profit."] : []),
     ...(key === "to_profit" && v[key]! < 5 ? ["A number this low can mean the profit came from a one-off, such as selling part of the business."] : []),
   ].join(" ");
@@ -211,6 +213,18 @@ function risks(report: Report): Pick<Check, "answer" | "link"> {
   const link = { text: "Open the annual report", url: report.url };
   if (report.risks === false) return { answer: `Small companies don’t have to list their risks, and this one didn’t in its annual report, filed ${filed}.`, link };
   return { answer: `Its latest annual report was filed ${filed}.`, link };
+}
+
+export type Glance = { label: string; text: string };
+
+/** The page in three lines, for someone deciding whether to read on. Facts only: it never says good or bad. */
+export function glance(c: Checkable, today = new Date()): Glance[] {
+  const { habit: h, fall, figures: f } = c;
+  const said: Glance[] = [];
+  if (h) said.push({ label: "Buys every year", text: !h.habit ? "Nobody" : h.first + h.again ? `${h.habit} of ${h.habit + h.first + h.again}` : `All ${h.habit}` });
+  if (fall) said.push({ label: "Price paid", text: fall.below < 0.05 ? "Close to the year’s high" : `At least ${Math.floor(fall.below * 100)}% below the year’s high` });
+  if (f?.profit_12m && isFresh(f, today)) said.push({ label: "Last 12 months", text: `${f.profit_12m < 0 ? "Lost" : "Made"} ${amount(Math.abs(f.profit_12m), f.currency)}` });
+  return said;
 }
 
 const sellers = (sales: Sale[], market: Market, currency: string): Row[] =>
@@ -227,7 +241,7 @@ const SHORTS = "https://otce.finra.org/otce/equityShortInterest";
 /** Every question we can answer for this cluster, in groups. A question without an answer is left out, and so is an empty group. */
 export function checks(c: Checkable, today = new Date()): Group[] {
   const f = c.figures;
-  const fresh = f && today.getTime() - Date.parse(f.day) <= STALE_DAYS * 86_400_000;
+  const fresh = f && isFresh(f, today);
   const answered = (question: string, answer: string | null | undefined | false, extra?: Omit<Check, "question" | "answer">): Check[] =>
     answer ? [{ question, answer, ...extra }] : [];
   const before = [c.runUp && runUp(c.runUp), c.fall && priceFall(c.fall)].filter(Boolean).join(" ");
